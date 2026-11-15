@@ -1,0 +1,117 @@
+name: run-opencode
+
+# 他のワークフローから呼ばれる部品。対象リポジトリで OpenCode を動かし、PR を作って Issue に報告する。
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        required: true
+      model:
+        type: string
+        required: false
+        default: opencode/big-pickle
+      prompt:
+        type: string
+        required: true
+      issue_number:
+        type: number
+        required: true
+      source_url:
+        type: string
+        required: true
+    secrets:
+      OPENCODE_API_KEY:
+        required: true
+      TARGET_TOKEN:
+        required: true
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout hub
+        uses: actions/checkout@v4
+        with:
+          path: hub
+          persist-credentials: false
+
+      # 呼び出し元を信用しすぎないよう、ここでも対象を確かめる
+      - name: Check target
+        env:
+          REPO: ${{ inputs.repo }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          [[ "$REPO" =~ ^gentaron/[A-Za-z0-9._-]+$ ]] || { echo "bad repo: $REPO"; exit 1; }
+          grep -qxF "$REPO" hub/allowed-repos.txt || { echo "not allowed: $REPO"; exit 1; }
+          [[ "$MODEL" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad model: $MODEL"; exit 1; }
+
+      - name: Checkout target
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          token: ${{ secrets.TARGET_TOKEN }}
+          path: target
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install OpenCode (pinned)
+        run: npm install -g opencode-ai@1.19.5
+
+      # OpenCode には対象リポジトリの書き込み用トークンを渡さない（APIキーだけ）
+      - name: Run OpenCode
+        working-directory: target
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_CONFIG: ${{ github.workspace }}/hub/opencode.json
+          MODEL: ${{ inputs.model }}
+          PROMPT: ${{ inputs.prompt }}
+        run: |
+          set +e
+          printf '%s\n' "$PROMPT" > "$RUNNER_TEMP/prompt.txt"
+          opencode run -m "$MODEL" "$(cat "$RUNNER_TEMP/prompt.txt")" > "$RUNNER_TEMP/out.txt" 2>&1
+          echo "exit=$?" >> "$RUNNER_TEMP/out.txt"
+          tail -c 4000 "$RUNNER_TEMP/out.txt"
+
+      - name: Open pull request
+        working-directory: target
+        env:
+          GH_TOKEN: ${{ secrets.TARGET_TOKEN }}
+          REPO: ${{ inputs.repo }}
+          SOURCE_URL: ${{ inputs.source_url }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then echo "変更なし" > "$RUNNER_TEMP/pr.txt"; exit 0; fi
+          br="agent/run-$RUN_ID"
+          git config user.name "agent-runner"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$br"
+          git add -A
+          git commit -q -m "agent-runner: run $RUN_ID"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$br"
+          gh pr create -R "$REPO" --head "$br" --title "agent-runner: run $RUN_ID" \
+            --body "agent-runner からの変更です。依頼元: $SOURCE_URL" > "$RUNNER_TEMP/pr.txt"
+
+      - name: Report back
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ inputs.repo }}
+        run: |
+          {
+            echo "対象: ${REPO:-（読み取れず）}"
+            echo "結果: $(cat "$RUNNER_TEMP/pr.txt" 2>/dev/null || echo 'プルリクエストなし（失敗した可能性あり）')"
+            echo
+            echo "OpenCode の出力（最後の部分）:"
+            echo '```'
+            tail -c 1500 "$RUNNER_TEMP/out.txt" 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' || echo "(出力なし)"
+            echo '```'
+            echo "[実行ログ]($RUN_URL)"
+          } > "$RUNNER_TEMP/report.md"
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" -F "$RUNNER_TEMP/report.md"

@@ -1,0 +1,83 @@
+name: ask
+
+# 自由な文章で頼む入口。Issue に次のようにコメントする（gentaron 本人のコメントだけ反応）:
+#
+#   /ask VAIZ のテストが落ちてるから直して
+#
+# 1. LFM2.5-1.2B が「どのリポジトリで何をするか」を決める
+# 2. d1-2B と禁止語リストが「危ない依頼か」を判定する（危ないものは止めて理由を返す）
+# 3. 通ったものだけ run-opencode で OpenCode が作業し、PR を作る
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dispatch
+  cancel-in-progress: false
+
+jobs:
+  route:
+    if: github.event.comment.user.login == 'gentaron' && startsWith(github.event.comment.body, '/ask ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      decision: ${{ steps.r.outputs.decision }}
+      repo: ${{ steps.r.outputs.repo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: slm-models-v1
+      - name: Start small models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: slm/start-models.sh
+      - name: Route and check risk
+        id: r
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          REQ=$(printf '%s' "$BODY" | sed '1s#^/ask[[:space:]]*##')
+          out=$(REQ="$REQ" slm/route.sh)
+          echo "$out"
+          echo "$out" > "$RUNNER_TEMP/route.json"
+          echo "decision=$(echo "$out" | jq -r .decision)" >> "$GITHUB_OUTPUT"
+          repo=$(echo "$out" | jq -r .repo)
+          echo "repo=gentaron/$repo" >> "$GITHUB_OUTPUT"
+      - name: Tell the result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          f="$RUNNER_TEMP/route.json"
+          if [ ! -s "$f" ]; then msg="判定に失敗しました。実行ログを見てください。"
+          else
+            repo=$(jq -r .repo "$f"); task=$(jq -r .task "$f"); p=$(jq -r '.destructive*100|floor' "$f"); kw=$(jq -r .keyword "$f")
+            case $(jq -r .decision "$f") in
+              go) msg="判定: **$repo** で「$task」（危険度 ${p}%）。OpenCode に渡します。" ;;
+              no_repo) msg="判定: どのリポジトリの話か分かりませんでした（危険度 ${p}%）。リポジトリ名を入れてもう一度頼むか、/run で明示してください。" ;;
+              blocked) msg="判定: **$repo** で「$task」は危ない依頼と判断したので止めました（危険度 ${p}%、禁止語: $kw）。本当に必要なら、内容を確かめたうえで /run で明示してください。" ;;
+            esac
+          fi
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" -b "$msg"
+
+  run:
+    needs: route
+    if: needs.route.outputs.decision == 'go'
+    uses: ./.github/workflows/run-opencode.yml
+    with:
+      repo: ${{ needs.route.outputs.repo }}
+      prompt: ${{ github.event.comment.body }}
+      issue_number: ${{ github.event.issue.number }}
+      source_url: ${{ github.event.comment.html_url }}
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}
