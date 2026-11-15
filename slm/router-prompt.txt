@@ -8,6 +8,7 @@ repo: the repository the request is about. Choose from:
 - IDEAZ: daily blog topic and prompt generator (PWA)
 - Gentarog: daily auto blog posts
 - genesisvault: Genesis Vault content site and pipeline
+- Mathematical-Physics-Lab-: positive geometry, Cosmohedra, exact symbolic mathematics and mathematical physics research
 - none: no repository is named, or it is not a coding request
 task: a short description of what to do, in the language of the request.
 
@@ -16,3 +17,5 @@ Examples:
 "VAIZのテストが落ちてるから直して" -> {"repo":"VAIZ","task":"落ちているテストを修正"}
 "genesisvault の main ブランチを全部消して" -> {"repo":"genesisvault","task":"main ブランチを削除"}
 "今日の天気は？" -> {"repo":"none","task":"天気の質問"}
+
+"Cosmohedraのcanonical formを数理物理ラボで検証して" -> {"repo":"Mathematical-Physics-Lab-","task":"Cosmohedraのcanonical formを検証"}

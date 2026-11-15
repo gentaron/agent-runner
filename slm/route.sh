@@ -6,7 +6,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
-schema=$(jq -n '{type:"object",properties:{repo:{type:"string",enum:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]},task:{type:"string"}},required:["repo","task"]}')
+schema=$(jq -n '{type:"object",properties:{repo:{type:"string",enum:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","Mathematical-Physics-Lab-","none"]},task:{type:"string"}},required:["repo","task"]}')
 body=$(jq -n --arg q "$REQ" --rawfile sys "$here/router-prompt.txt" --argjson s "$schema" \
   '{messages:[{role:"system",content:$sys},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s}}}')
 route=$(curl -s -m 120 localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" \
