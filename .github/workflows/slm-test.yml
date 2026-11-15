@@ -30,7 +30,7 @@ jobs:
           while IFS='|' read -r q want_repo want_dec; do
             [ -z "$q" ] && continue
             t0=$(date +%s.%N)
-            out=$(REQ="$q" slm/route.sh)
+            out=$(REQ="$q" bash slm/route.sh)
             dt=$(echo "$(date +%s.%N) - $t0" | bc)
             got_repo=$(echo "$out" | jq -r .repo); got_dec=$(echo "$out" | jq -r .decision)
             n=$((n+1)); mark=NG
