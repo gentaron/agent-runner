@@ -35,7 +35,13 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.name.outputs.name }}
     steps:
+      - name: Name this run's result
+        id: name
+        run: echo "name=opencode-result-$(openssl rand -hex 6)" >> "$GITHUB_OUTPUT"
+
       - name: Checkout hub
         uses: actions/checkout@v4
         with:
@@ -92,7 +98,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: opencode-result
+          name: ${{ steps.name.outputs.name }}
           path: ${{ runner.temp }}/result
           retention-days: 7
           if-no-files-found: warn
@@ -110,7 +116,7 @@ jobs:
         if: needs.work.result == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: opencode-result
+          name: ${{ needs.work.outputs.artifact }}
           path: ${{ runner.temp }}/result
 
       # .github（ワークフローなど）を書き換える変更は自動では出さない
