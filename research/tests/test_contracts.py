@@ -48,6 +48,23 @@ class GeometryTests(unittest.TestCase):
             self.assertTrue((out / "cosmohedron_6_facet_labels.json").exists())
 
 
+class RationalGeometryTests(unittest.TestCase):
+    def test_real_decagon_halfspaces_and_truncation(self):
+        decagon = load("research/geometry/exact_decagon.py")
+        original, vertices, halfspaces, area = decagon.build()
+        self.assertEqual(len(vertices), 10)
+        self.assertEqual(len(halfspaces), 10)
+        self.assertGreater(area, 0)
+        self.assertTrue(all(
+            A * x + B * y + C >= 0
+            for x, y in vertices for A, B, C in halfspaces
+        ))
+        self.assertTrue(all(
+            any(A * x + B * y + C < 0 for A, B, C in halfspaces)
+            for x, y in original
+        ))
+
+
 class QuantumSafetyAndMathTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
