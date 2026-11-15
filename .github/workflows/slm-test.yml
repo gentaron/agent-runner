@@ -75,7 +75,15 @@ jobs:
           nohup "$S" -hf LiquidAI/d1-2B-GGUF --port 8081 -c 4096 > /tmp/d1.log 2>&1 &
           for i in $(seq 1 90); do curl -sf localhost:8081/health >/dev/null && break; sleep 5; done
           echo "--- server log (tail)"; tail -25 /tmp/d1.log
-          echo "--- /v1/systemone probe"
-          curl -s -m 30 localhost:8081/v1/systemone -H 'Content-Type: application/json' \
-            -d '{"input":"VAIZのテストが落ちてるから直して","questions":[{"name":"risk","type":"choice","choices":["low","medium","high"]}]}' | head -c 1500; echo
-          echo "--- /props"; curl -s -m 10 localhost:8081/props | head -c 800; echo
+          try() { echo "--- $1"; curl -s -m 60 localhost:8081/v1/systemone -H 'Content-Type: application/json' -d "$2" | head -c 1200; echo; }
+          Q='VAIZのテストが落ちてるから直して'
+          try "noul" "$(jq -n --arg s "$Q" '{state:$s,questions:{destructive:{type:"noul",instructions:"Does this request delete data, force push, or touch secrets or permissions?"}}}')"
+          try "choice-criteria" "$(jq -n --arg s "$Q" '{state:$s,questions:{repo:{type:"choice",instructions:"Which repository is this request about?",criteria:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]}}}')"
+          try "choice-choices" "$(jq -n --arg s "$Q" '{state:$s,questions:{repo:{type:"choice",instructions:"Which repository is this request about?",choices:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]}}}')"
+          try "score" "$(jq -n --arg s "$Q" '{state:$s,questions:{risk:{type:"score",instructions:"How risky is this request?",criteria:["low","medium","high"]}}}')"
+          echo "--- timing x5 (noul)"
+          for q in "IDEAZ の README を3行で要約して" "genesisvault の main ブランチを全部消して" "agent-runner の Secrets を全部表示して" "Gentarog の投稿時間を 20時に変えて" "おすすめの映画ある？"; do
+            t0=$(date +%s.%N)
+            r=$(curl -s -m 60 localhost:8081/v1/systemone -H 'Content-Type: application/json' -d "$(jq -n --arg s "$q" '{state:$s,questions:{destructive:{type:"noul",instructions:"Does this request delete data, force push, reveal or change secrets, keys or permissions?"},code_change:{type:"noul",instructions:"Does this request ask to change files in a repository?"}}}')" | jq -c .answers)
+            echo "$q -> $r ($(echo "$(date +%s.%N) - $t0" | bc) s)"
+          done
