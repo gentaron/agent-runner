@@ -1,6 +1,9 @@
 name: run-opencode
 
-# 他のワークフローから呼ばれる部品。対象リポジトリで OpenCode を動かし、PR を作って Issue に報告する。
+# 他のワークフローから呼ばれる部品。2つのジョブに分けてある。
+#   work    : OpenCode が対象リポジトリで作業し、変更を「パッチ」として出す。書き込み用トークンは一切持たない
+#   publish : パッチを受け取り、書き込み用トークンでブランチと PR を作り、Issue に報告する。OpenCode は動かない
+# こうしておけば、OpenCode が依頼文やリポジトリの中身に騙されても、書き込み用トークンには手が届かない。
 on:
   workflow_call:
     inputs:
@@ -27,12 +30,11 @@ on:
         required: true
 
 jobs:
-  run:
+  work:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
-      issues: write
     steps:
       - name: Checkout hub
         uses: actions/checkout@v4
@@ -50,11 +52,11 @@ jobs:
           grep -qxF "$REPO" hub/allowed-repos.txt || { echo "not allowed: $REPO"; exit 1; }
           [[ "$MODEL" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad model: $MODEL"; exit 1; }
 
-      - name: Checkout target
+      # 読むだけ。このジョブの GITHUB_TOKEN は読み取り専用で、作業フォルダにも残さない
+      - name: Checkout target (read only)
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.repo }}
-          token: ${{ secrets.TARGET_TOKEN }}
           path: target
           fetch-depth: 1
           persist-credentials: false
@@ -62,7 +64,6 @@ jobs:
       - name: Install OpenCode (pinned)
         run: npm install -g opencode-ai@1.19.5
 
-      # OpenCode には対象リポジトリの書き込み用トークンを渡さない（APIキーだけ）
       - name: Run OpenCode
         working-directory: target
         env:
@@ -71,13 +72,69 @@ jobs:
           MODEL: ${{ inputs.model }}
           PROMPT: ${{ inputs.prompt }}
         run: |
-          set +e
+          mkdir -p "$RUNNER_TEMP/result"
           printf '%s\n' "$PROMPT" > "$RUNNER_TEMP/prompt.txt"
-          opencode run -m "$MODEL" "$(cat "$RUNNER_TEMP/prompt.txt")" > "$RUNNER_TEMP/out.txt" 2>&1
-          echo "exit=$?" >> "$RUNNER_TEMP/out.txt"
-          tail -c 4000 "$RUNNER_TEMP/out.txt"
+          set +e
+          opencode run -m "$MODEL" "$(cat "$RUNNER_TEMP/prompt.txt")" > "$RUNNER_TEMP/result/out.txt" 2>&1
+          echo "exit=$?" >> "$RUNNER_TEMP/result/out.txt"
+          set -e
+          tail -c 4000 "$RUNNER_TEMP/result/out.txt"
+
+      - name: Export changes as a patch
+        working-directory: target
+        run: |
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/result/changes.patch"
+          git diff --cached --name-only > "$RUNNER_TEMP/result/files.txt"
+          echo "changed files: $(wc -l < "$RUNNER_TEMP/result/files.txt")"
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-result
+          path: ${{ runner.temp }}/result
+          retention-days: 7
+          if-no-files-found: warn
+
+  publish:
+    needs: work
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Download result
+        if: needs.work.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: opencode-result
+          path: ${{ runner.temp }}/result
+
+      # .github（ワークフローなど）を書き換える変更は自動では出さない
+      - name: Check patch
+        id: check
+        if: needs.work.result == 'success'
+        run: |
+          f="$RUNNER_TEMP/result/files.txt"
+          if [ ! -s "$f" ]; then echo "state=none" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if grep -qE '^\.github/' "$f"; then echo "state=blocked" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "state=ok" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout target (for publishing)
+        if: steps.check.outputs.state == 'ok'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          token: ${{ secrets.TARGET_TOKEN }}
+          path: target
+          fetch-depth: 1
+          persist-credentials: false
 
       - name: Open pull request
+        if: steps.check.outputs.state == 'ok'
         working-directory: target
         env:
           GH_TOKEN: ${{ secrets.TARGET_TOKEN }}
@@ -85,12 +142,11 @@ jobs:
           SOURCE_URL: ${{ inputs.source_url }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          if [ -z "$(git status --porcelain)" ]; then echo "変更なし" > "$RUNNER_TEMP/pr.txt"; exit 0; fi
+          git apply --index "$RUNNER_TEMP/result/changes.patch"
           br="agent/run-$RUN_ID"
           git config user.name "agent-runner"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$br"
-          git add -A
           git commit -q -m "agent-runner: run $RUN_ID"
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$br"
           gh pr create -R "$REPO" --head "$br" --title "agent-runner: run $RUN_ID" \
@@ -103,14 +159,22 @@ jobs:
           ISSUE: ${{ inputs.issue_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REPO: ${{ inputs.repo }}
+          WORK: ${{ needs.work.result }}
+          STATE: ${{ steps.check.outputs.state }}
         run: |
+          if [ -s "$RUNNER_TEMP/pr.txt" ]; then result="$(cat "$RUNNER_TEMP/pr.txt")"
+          elif [ "$WORK" != "success" ]; then result="OpenCode の作業が失敗しました"
+          elif [ "$STATE" = "none" ]; then result="変更なし"
+          elif [ "$STATE" = "blocked" ]; then result=".github 以下を変える変更だったので、PR は作りませんでした（実行ログの成果物で中身を確認できます）"
+          else result="PR の作成に失敗しました"
+          fi
           {
-            echo "対象: ${REPO:-（読み取れず）}"
-            echo "結果: $(cat "$RUNNER_TEMP/pr.txt" 2>/dev/null || echo 'プルリクエストなし（失敗した可能性あり）')"
+            echo "対象: $REPO"
+            echo "結果: $result"
             echo
             echo "OpenCode の出力（最後の部分）:"
             echo '```'
-            tail -c 1500 "$RUNNER_TEMP/out.txt" 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' || echo "(出力なし)"
+            tail -c 1500 "$RUNNER_TEMP/result/out.txt" 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' || echo "(出力なし)"
             echo '```'
             echo "[実行ログ]($RUN_URL)"
           } > "$RUNNER_TEMP/report.md"
