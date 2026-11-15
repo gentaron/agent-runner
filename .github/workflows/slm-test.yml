@@ -1,7 +1,8 @@
 name: slm-test
 
-# slm-lab ブランチに push したときだけ動く、判定の精度テスト
+# モデル判定の回帰テスト。main から手動でも検証できるようにする。
 on:
+  workflow_dispatch:
   push:
     branches: [slm-lab]
 
