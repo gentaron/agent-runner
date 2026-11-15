@@ -23,6 +23,9 @@ jobs:
           python-version: "3.12"
       - name: Install Needle 3 (pinned)
         run: pip install cactus-needle==3.2.10
+      - name: List published Needle files
+        run: |
+          python -c "from huggingface_hub import list_repo_files as l; [print(f) for f in l('Cactus-Compute/needle3')]" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Route sample requests
         run: |
           for q in \
