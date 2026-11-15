@@ -110,7 +110,7 @@ jobs:
             echo
             echo "OpenCode の出力（最後の部分）:"
             echo '```'
-            tail -c 1500 "$RUNNER_TEMP/out.txt" 2>/dev/null || echo "(出力なし)"
+            tail -c 1500 "$RUNNER_TEMP/out.txt" 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' || echo "(出力なし)"
             echo '```'
             echo "[実行ログ]($RUN_URL)"
           } > "$RUNNER_TEMP/report.md"
