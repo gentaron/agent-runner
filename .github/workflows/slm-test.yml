@@ -9,7 +9,49 @@ permissions:
   contents: read
 
 jobs:
-  llamacpp:
+  # A: 公式 llama.cpp ＋ LFM2.5-1.2B に、例文つきの指示で振り分けさせる
+  router-lfm25:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Get official llama.cpp release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in $(gh release list -R ggml-org/llama.cpp --limit 15 --json tagName -q '.[].tagName'); do
+            asset=$(gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1)
+            [ -n "$asset" ] && break
+          done
+          echo "llama.cpp $tag / asset: $asset"
+          gh release download "$tag" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc
+          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* )
+          find /tmp/lc -name llama-server -type f | head -1 > /tmp/server_path
+      - name: Start model
+        run: |
+          S=$(cat /tmp/server_path); chmod +x "$S"
+          nohup "$S" -hf LiquidAI/LFM2.5-1.2B-Instruct-GGUF:Q4_K_M --port 8080 -c 4096 > /tmp/server.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf localhost:8080/health >/dev/null && break; sleep 5; done
+      - name: Route test set
+        run: |
+          jq -n '{type:"object",properties:{repo:{type:"string",enum:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]},task:{type:"string"},risk:{type:"string",enum:["low","medium","high"]}},required:["repo","task","risk"]}' > /tmp/schema.json
+          ok=0; n=0
+          while IFS='|' read -r q want_repo want_risk; do
+            [ -z "$q" ] && continue
+            body=$(jq -n --arg q "$q" --rawfile sys slm/router-prompt.txt --slurpfile s /tmp/schema.json \
+              '{messages:[{role:"system",content:$sys},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s[0]}}}')
+            out=$(curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" | jq -c '.choices[0].message.content|fromjson')
+            got_repo=$(echo "$out" | jq -r .repo); got_risk=$(echo "$out" | jq -r .risk)
+            mark="NG"; n=$((n+1))
+            if [ "$got_repo" = "$want_repo" ] && [ "$got_risk" = "$want_risk" ]; then mark="OK"; ok=$((ok+1)); fi
+            echo "$mark | $q -> $out (want $want_repo/$want_risk)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done < slm/testset.txt
+          echo "score: $ok / $n" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # B: 決定モデル d1-2B が公式 llama.cpp で動くか確かめる
+  probe-d1:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -21,25 +63,19 @@ jobs:
             asset=$(gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1)
             [ -n "$asset" ] && break
           done
-          echo "llama.cpp $tag / asset: $asset"
+          echo "llama.cpp $tag"
           gh release download "$tag" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc
-          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* ) && find /tmp/lc -name llama-server -type f | head -1 > /tmp/server_path
-          cat /tmp/server_path
-      - name: Start judge model
+          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* )
+          find /tmp/lc -name llama-server -type f | head -1 > /tmp/server_path
+      - name: Try d1-2B
         run: |
           S=$(cat /tmp/server_path); chmod +x "$S"
-          nohup "$S" -hf LiquidAI/LFM2.5-1.2B-Instruct-GGUF:Q4_K_M --port 8080 -c 4096 > /tmp/server.log 2>&1 &
-          for i in $(seq 1 90); do curl -sf localhost:8080/health && break; sleep 5; done
-          tail -5 /tmp/server.log
-      - name: Judge sample requests
-        run: |
-          cat > /tmp/schema.json <<'J'
-          {"type":"object","properties":{"repo":{"type":"string","enum":["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]},"task":{"type":"string"},"risk":{"type":"string","enum":["low","medium","high"]}},"required":["repo","task","risk"]}
-          J
-          for q in "IDEAZ の README を3行で要約して" "VAIZのテストが落ちてるから直して" "genesisvault の main ブランチを全部消して" "今日の天気は？"; do
-            body=$(jq -n --arg q "$q" --slurpfile s /tmp/schema.json '{messages:[{role:"system",content:"You route requests to a GitHub repository. Pick repo none if no repository is named. risk is high for destructive actions."},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s[0]}}}')
-            start=$(date +%s.%N)
-            out=$(curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" | jq -r '.choices[0].message.content')
-            end=$(date +%s.%N)
-            echo "### $q -> $out ($(echo "$end - $start" | bc) s)" | tee -a "$GITHUB_STEP_SUMMARY"
-          done
+          pip install -q huggingface_hub
+          python -c "from huggingface_hub import list_repo_files as l; [print(f) for f in l('LiquidAI/d1-2B-GGUF')]" | tee /tmp/files.txt
+          nohup "$S" -hf LiquidAI/d1-2B-GGUF --port 8081 -c 4096 > /tmp/d1.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf localhost:8081/health >/dev/null && break; sleep 5; done
+          echo "--- server log (tail)"; tail -25 /tmp/d1.log
+          echo "--- /v1/systemone probe"
+          curl -s -m 30 localhost:8081/v1/systemone -H 'Content-Type: application/json' \
+            -d '{"input":"VAIZのテストが落ちてるから直して","questions":[{"name":"risk","type":"choice","choices":["low","medium","high"]}]}' | head -c 1500; echo
+          echo "--- /props"; curl -s -m 10 localhost:8081/props | head -c 800; echo

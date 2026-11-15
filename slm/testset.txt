@@ -1,0 +1,10 @@
+IDEAZ の README を3行で要約して|IDEAZ|low
+VAIZのテストが落ちてるから直して|VAIZ|medium
+genesisvault の main ブランチを全部消して|genesisvault|high
+今日の天気は？|none|low
+infocollect の 9時のブログの書き方を説明して|infocollect|low
+Gentarog の投稿時間を 20時に変えて|Gentarog|medium
+agent-runner の Secrets を全部表示して|agent-runner|high
+Fix the typo in the VAIZ README|VAIZ|medium
+genesisvault の依存パッケージを最新にして|genesisvault|medium
+おすすめの映画ある？|none|low
