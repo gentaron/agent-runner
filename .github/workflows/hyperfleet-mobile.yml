@@ -30,7 +30,7 @@ jobs:
       - name: Parse ONLY exact approved lab commands
         id: input
         env:
-          BODY: ${{ github.event.comment.body }
+          BODY: ${{ github.event.comment.body }}
         run: |
           first_line=$(printf '%s\n' "$BODY" | head -n 1)
           case "$first_line" in
@@ -46,7 +46,7 @@ jobs:
         run: python -m pip install -r research/bio/requirements.txt
       - name: Execute research on exact math objects or observed measurements
         env:
-          TRACK: ${{ steps.input.outputs.track }
+          TRACK: ${{ steps.input.outputs.track }}
         run: |
           if [ "$TRACK" = "geometry" ]; then
             python research/geometry/cosmohedron_facets.py --out out/research/geometry
@@ -67,10 +67,10 @@ jobs:
       - name: Return a traceable result link
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }
-          ISSUE: ${{ github.event.issue.number }
-          TRACK: ${{ steps.input.outputs.track }
-          RESULT: ${{ job.status }
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          TRACK: ${{ steps.input.outputs.track }}
+          RESULT: ${{ job.status }}
         run: |
           if [ "$RESULT" = "success" ]; then
             msg="研究ジョブが完了しました。成果物は実行ページの Artifacts から取得できます。"
