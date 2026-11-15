@@ -41,6 +41,11 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Run OpenCode
         # github-v1.2.28 に固定（@latest だと中身が勝手に変わるため）
         uses: anomalyco/opencode/github@17b79f4e0c16dcff200b0417567ed22aeb2d7166
