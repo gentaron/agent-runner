@@ -10,6 +10,26 @@ import sys
 os.environ.setdefault("NEEDLE_TELEMETRY", "0")  # 利用状況の外部送信を止める
 
 import needle  # noqa: E402
+from needle.agent import fetch as _fetch  # noqa: E402
+
+
+def _pin_published_engine():
+    """パッケージが指す版のエンジンが Hub に無いことがあるので、実在する最新版に合わせる。"""
+    from huggingface_hub import list_repo_files
+    tag = "manylinux2014_x86_64"
+    found = []
+    for f in list_repo_files(_fetch.ENGINE_REPOS[3]):
+        if f.startswith("python/cactus_needle-") and f.endswith(tag + ".whl"):
+            found.append(f.split("cactus_needle-")[1].split("-py3")[0])
+    if not found:
+        return
+    key = lambda v: tuple(int(x) for x in v.split(".") if x.isdigit())
+    if _fetch.ENGINE_VERSIONS[3] not in found:
+        _fetch.ENGINE_VERSIONS[3] = max(found, key=key)
+    print("engine", _fetch.ENGINE_VERSIONS[3], "available:", sorted(found, key=key)[-3:], file=sys.stderr)
+
+
+_pin_published_engine()
 
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, "..", "allowed-repos.txt"), encoding="utf-8") as f:
