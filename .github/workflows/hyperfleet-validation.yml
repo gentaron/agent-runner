@@ -27,6 +27,8 @@ jobs:
           python -m unittest discover -s research/tests -p 'test_*.py' -v
       - name: Run an independent exact mathematics job
         run: python research/geometry/cosmohedron_facets.py --out out/research/geometry --max-points 9
+      - name: Validate rational convex geometry without floating-point heuristics
+        run: python research/geometry/exact_decagon.py --out out/research/geometry
       - name: Attach published-value comparison and facet sets
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
