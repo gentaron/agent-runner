@@ -1,0 +1,36 @@
+name: slm-test
+
+# slm-lab ブランチに push したときだけ動く、小型モデルの動作確認
+on:
+  push:
+    branches: [slm-lab]
+
+permissions:
+  contents: read
+
+jobs:
+  needle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEEDLE_TELEMETRY: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Needle 3 (pinned)
+        run: pip install cactus-needle==3.2.10
+      - name: Route sample requests
+        run: |
+          for q in \
+            "IDEAZ の README を3行で要約して" \
+            "VAIZのテストが落ちてるから直して" \
+            "Summarize the README of infocollect" \
+            "今日の天気は？" ; do
+            echo "### $q"
+            QUERY="$q" python slm/route.py || true
+            echo
+          done | tee -a "$GITHUB_STEP_SUMMARY"
