@@ -44,6 +44,8 @@ jobs:
           python-version: "3.11"
       - name: Enumerate published cosmohedron facets exactly
         run: python research/geometry/cosmohedron_facets.py --out out/research/geometry --max-points 9
+      - name: Construct exact rational 5-point cosmohedron type
+        run: python research/geometry/exact_decagon.py --out out/research/geometry
       - name: Upload mathematical facet labels and verification
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
