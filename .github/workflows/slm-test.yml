@@ -23,7 +23,7 @@ jobs:
           done
           echo "llama.cpp $tag / asset: $asset"
           gh release download "$tag" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc
-          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* ) && find . -name llama-server -type f | head -1 > /tmp/server_path
+          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* ) && find /tmp/lc -name llama-server -type f | head -1 > /tmp/server_path
           cat /tmp/server_path
       - name: Start judge model
         run: |
