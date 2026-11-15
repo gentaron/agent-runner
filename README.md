@@ -46,6 +46,15 @@ README の誤字を直して
 - `opencode.json` で Web 取得と作業フォルダ外へのアクセスを禁止
 - 同時に動くのは1つ、1回15分まで
 
-## AI Hyperfleet：実測データ・厳密数学・物理QPUの研究ラボ
+## 司令塔の責務
 
-[research/README.md](research/README.md) に実行方法、制約、出典、スマホからの `/lab geometry` と `/lab bio` コマンドを記載。既存の `/oc` `/run` `/ask` は変更しない。実QPUの利用はActionsから明示的に承認する方式。
+agent-runner はエージェントを振り分けて実行する**オーケストレーター**であり、研究・動画・ブログなどの実装コードを置く場所ではありません。
+
+- `/oc`: ハブ自身をOpenCodeで保守
+- `/run gentaron/<repo>`: 許可リスト内の専門リポジトリへOpenCode作業を委譲しPRを返す
+- `/ask`: LFM2.5による対象判定とd1-2B・ルールによる危険判定を通じて専門リポジトリへ委譲
+- 専門リポジトリには、それぞれの実行コード、データ、研究成果、独立したCIを置く
+- 研究ラボの新規作成・本番実験・実機料金の承認はハブの自動コマンドには含めない
+
+既存の数理物理専門ラボ: [gentaron/Mathematical-Physics-Lab-](https://github.com/gentaron/Mathematical-Physics-Lab-)。
+他の専門ラボもGitHubに実在してから許可リスト・判断AIに登録します。
