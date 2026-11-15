@@ -17,11 +17,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release view -R ggml-org/llama.cpp --json tagName -q .tagName)
-          echo "llama.cpp $tag"
-          gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | tee /tmp/assets.txt
-          asset=$(grep -iE 'ubuntu|linux' /tmp/assets.txt | grep -iE 'x64|x86_64|amd64' | grep -viE 'vulkan|cuda|rocm|sycl|musa|kompute|opencl|arm|aarch' | head -1)
-          echo "asset: $asset"
+          for tag in $(gh release list -R ggml-org/llama.cpp --limit 15 --json tagName -q '.[].tagName'); do
+            asset=$(gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -iE 'ubuntu|linux' | grep -iE 'x64|x86_64|amd64' | grep -viE 'vulkan|cuda|rocm|sycl|musa|kompute|opencl|arm|aarch|s390' | head -1)
+            [ -n "$asset" ] && break
+          done
+          echo "llama.cpp $tag / asset: $asset"
           gh release download "$tag" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc
           cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* ) && find . -name llama-server -type f | head -1 > /tmp/server_path
           cat /tmp/server_path
