@@ -4,6 +4,9 @@ name: run-opencode
 #   work    : OpenCode が対象リポジトリで作業し、変更を「パッチ」として出す。書き込み用トークンは一切持たない
 #   publish : パッチを受け取り、書き込み用トークンでブランチと PR を作り、Issue に報告する。OpenCode は動かない
 # こうしておけば、OpenCode が依頼文やリポジトリの中身に騙されても、書き込み用トークンには手が届かない。
+#
+# OpenCode が失敗したときは、models.txt の予備モデルで最大3回までやり直す（bin/run-opencode.sh）。
+# 全部失敗したら、何も出さずに「失敗」とはっきり報告する（「変更なし」とは区別する）。
 on:
   workflow_call:
     inputs:
@@ -29,10 +32,13 @@ on:
       TARGET_TOKEN:
         required: true
 
+env:
+  OPENCODE_VERSION: 1.19.5
+
 jobs:
   work:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
@@ -43,7 +49,7 @@ jobs:
         run: echo "name=opencode-result-$(openssl rand -hex 6)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout hub
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: hub
           persist-credentials: false
@@ -60,43 +66,62 @@ jobs:
 
       # 読むだけ。このジョブの GITHUB_TOKEN は読み取り専用で、作業フォルダにも残さない
       - name: Checkout target (read only)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ inputs.repo }}
           path: target
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Install OpenCode (pinned)
-        run: npm install -g opencode-ai@1.19.5
+      # OpenCode 本体は版を固定してキャッシュする（毎回の npm install を省く）
+      - name: Cache OpenCode
+        id: occache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.opencode-bin
+          key: opencode-${{ env.OPENCODE_VERSION }}-${{ runner.os }}-${{ runner.arch }}
 
-      - name: Run OpenCode
-        working-directory: target
+      - name: Install OpenCode (pinned)
+        if: steps.occache.outputs.cache-hit != 'true'
+        run: npm install --no-fund --no-audit --prefix ~/.opencode-bin "opencode-ai@${OPENCODE_VERSION}"
+
+      - name: Run OpenCode (with retries and fallback models)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_CONFIG: ${{ github.workspace }}/hub/opencode.json
+          # 対象リポジトリ側の設定・プラグイン・スキルは読まない（中身に仕掛けがあっても効かせない）
+          OPENCODE_DISABLE_PROJECT_CONFIG: "1"
+          OPENCODE_DISABLE_EXTERNAL_SKILLS: "1"
+          OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: "1"
+          OPENCODE_DISABLE_DEFAULT_PLUGINS: "1"
+          OPENCODE_DISABLE_AUTOUPDATE: "1"
+          OPENCODE_DISABLE_LSP_DOWNLOAD: "1"
           MODEL: ${{ inputs.model }}
           PROMPT: ${{ inputs.prompt }}
+          MODELS_FILE: ${{ github.workspace }}/hub/models.txt
+          RESULT_DIR: ${{ runner.temp }}/result
+          TARGET_DIR: ${{ github.workspace }}/target
+          MAX_ATTEMPTS: "3"
+          ATTEMPT_SECS: "480"
         run: |
-          mkdir -p "$RUNNER_TEMP/result"
-          printf '%s\n' "$PROMPT" > "$RUNNER_TEMP/prompt.txt"
-          set +e
-          opencode run -m "$MODEL" "$(cat "$RUNNER_TEMP/prompt.txt")" > "$RUNNER_TEMP/result/out.txt" 2>&1
-          echo "exit=$?" >> "$RUNNER_TEMP/result/out.txt"
-          set -e
-          tail -c 4000 "$RUNNER_TEMP/result/out.txt"
+          export PATH="$HOME/.opencode-bin/node_modules/.bin:$PATH"
+          opencode --version
+          bash hub/bin/run-opencode.sh
+          echo "status: $(cat "$RESULT_DIR/status")"
+          cat "$RESULT_DIR/attempts.txt"
 
       - name: Export changes as a patch
         working-directory: target
         run: |
+          r="$RUNNER_TEMP/result"
           git add -A
-          git diff --cached --binary > "$RUNNER_TEMP/result/changes.patch"
-          git diff --cached --name-only > "$RUNNER_TEMP/result/files.txt"
-          echo "changed files: $(wc -l < "$RUNNER_TEMP/result/files.txt")"
+          git diff --cached --binary > "$r/changes.patch"
+          git diff --cached --name-only > "$r/files.txt"
+          echo "changed files: $(wc -l < "$r/files.txt")"
 
       - name: Upload result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.name.outputs.name }}
           path: ${{ runner.temp }}/result
@@ -114,7 +139,7 @@ jobs:
     steps:
       - name: Download result
         if: needs.work.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: ${{ needs.work.outputs.artifact }}
           path: ${{ runner.temp }}/result
@@ -124,14 +149,15 @@ jobs:
         id: check
         if: needs.work.result == 'success'
         run: |
-          f="$RUNNER_TEMP/result/files.txt"
-          if [ ! -s "$f" ]; then echo "state=none" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if grep -qE '^\.github/' "$f"; then echo "state=blocked" >> "$GITHUB_OUTPUT"; exit 0; fi
+          r="$RUNNER_TEMP/result"
+          if [ "$(cat "$r/status" 2>/dev/null)" != "ok" ]; then echo "state=failed" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ ! -s "$r/files.txt" ]; then echo "state=none" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if grep -qE '^\.github/' "$r/files.txt"; then echo "state=blocked" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "state=ok" >> "$GITHUB_OUTPUT"
 
       - name: Checkout target (for publishing)
         if: steps.check.outputs.state == 'ok'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ inputs.repo }}
           token: ${{ secrets.TARGET_TOKEN }}
@@ -168,20 +194,35 @@ jobs:
           WORK: ${{ needs.work.result }}
           STATE: ${{ steps.check.outputs.state }}
         run: |
-          if [ -s "$RUNNER_TEMP/pr.txt" ]; then result="$(cat "$RUNNER_TEMP/pr.txt")"
-          elif [ "$WORK" != "success" ]; then result="OpenCode の作業が失敗しました"
-          elif [ "$STATE" = "none" ]; then result="変更なし"
-          elif [ "$STATE" = "blocked" ]; then result=".github 以下を変える変更だったので、PR は作りませんでした（実行ログの成果物で中身を確認できます）"
-          else result="PR の作成に失敗しました"
+          r="$RUNNER_TEMP/result"
+          model=$(cat "$r/model" 2>/dev/null || echo "-")
+          if [ -s "$RUNNER_TEMP/pr.txt" ]; then result="✅ PR を作りました: $(cat "$RUNNER_TEMP/pr.txt")"
+          elif [ "$WORK" != "success" ]; then result="❌ 作業の準備で失敗しました（対象の確認か取得でつまずいた可能性）"
+          elif [ "$STATE" = "failed" ]; then result="❌ OpenCode が全部の試行で失敗しました。何も変更していません"
+          elif [ "$STATE" = "none" ]; then result="✅ 完了（ファイルの変更なし）"
+          elif [ "$STATE" = "blocked" ]; then result="⚠️ .github 以下を変える変更だったので、PR は作りませんでした（成果物で中身を確認できます）"
+          else result="❌ PR の作成に失敗しました"
           fi
           {
-            echo "対象: $REPO"
+            echo "対象: $REPO ／ モデル: $model"
             echo "結果: $result"
             echo
-            echo "OpenCode の出力（最後の部分）:"
-            echo '```'
-            tail -c 1500 "$RUNNER_TEMP/result/out.txt" 2>/dev/null | sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' || echo "(出力なし)"
-            echo '```'
+            if [ -s "$r/answer.md" ]; then
+              echo "**OpenCode の答え**"
+              echo
+              head -c 3000 "$r/answer.md"
+              echo
+            fi
+            if [ -s "$r/attempts.txt" ]; then
+              echo
+              echo "<details><summary>試行の記録</summary>"
+              echo
+              echo '```'
+              cat "$r/attempts.txt"
+              echo '```'
+              echo "</details>"
+            fi
+            echo
             echo "[実行ログ]($RUN_URL)"
           } > "$RUNNER_TEMP/report.md"
           gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" -F "$RUNNER_TEMP/report.md"

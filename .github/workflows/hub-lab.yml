@@ -1,0 +1,32 @@
+name: hub-lab
+# hub-lab ブランチ専用の一時テスト（確認後に削除する）
+on:
+  push:
+    branches: [hub-lab]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  readonly:
+    uses: ./.github/workflows/run-opencode.yml
+    with:
+      repo: gentaron/IDEAZ
+      prompt: "README.md を読んで、何をするリポジトリか日本語2行で答えてください。ファイルは一切変更しないでください。"
+      issue_number: 1
+      source_url: https://github.com/gentaron/agent-runner/issues/1
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}
+  fallback:
+    needs: readonly
+    if: always()
+    uses: ./.github/workflows/run-opencode.yml
+    with:
+      repo: gentaron/IDEAZ
+      model: opencode/no-such-model-for-test
+      prompt: "README.md の1行目を、そのまま答えてください。ファイルは一切変更しないでください。"
+      issue_number: 1
+      source_url: https://github.com/gentaron/agent-runner/issues/1
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}
