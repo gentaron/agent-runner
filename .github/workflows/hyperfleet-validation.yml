@@ -35,3 +35,30 @@ jobs:
           name: cosmohedron-PR-validation
           path: out/research/geometry/
           retention-days: 7
+
+  measured-bio-evidence:
+    # The live 10x measurements are processed during PR validation, not simulated.
+    # No secrets, write permissions, synthetic data, or external device controls.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: research/bio/requirements.txt
+      - name: Install reproducible single-cell analysis environment
+        run: python -m pip install -r research/bio/requirements.txt
+      - name: Download measured 10x expression data and analyze
+        run: python research/bio/real_pbmc.py --out out/research/bio
+      - name: Preserve real-data provenance and analysis results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: measured-pbmc3k-PR-validation
+          path: out/research/bio/
+          if-no-files-found: warn
+          retention-days: 7
