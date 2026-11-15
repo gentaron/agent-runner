@@ -5,7 +5,6 @@ OpenCode を GitHub Actions の使い捨て環境で動かすための場所。
 
 ## 使い方
 
-- Issue を立てて、コメントに `/oc ○○して` と書く（gentaron のコメントだけ反応する）
 - または Actions タブ → opencode → Run workflow で、指示とモデルを入れて実行する
 - 結果は Issue への返信か、プルリクエストで返ってくる。main への反映は人が承認してから
 
@@ -35,6 +34,15 @@ README の誤字を直して
 - 判定結果はまずこの Issue に返ってくる。通ったものだけ OpenCode が作業して PR を作る
 - モデルは公式 llama.cpp（b12393 に固定）で GitHub Actions の中だけで動く。外部の API は使わない
 - 判定の精度は `slm-lab` ブランチの slm-test で確かめる（slm/testset.txt）
+
+## 失敗に強くする仕組み（2026-11-16）
+
+- OpenCode が失敗したら、`models.txt` の予備モデルで最大3回までやり直す（`bin/run-opencode.sh`）
+- 1回ごとに書きかけの変更を捨ててからやり直す。全部失敗したら何も出さず「❌ 失敗」と報告する（「変更なし」と区別する）
+- 報告には OpenCode の最終的な答えだけを載せ、試行の記録（モデル・結果・理由・秒数）を折りたたみで付ける
+- 対象リポジトリ側の OpenCode 設定・プラグイン・スキルは読まない（`--pure` と `OPENCODE_DISABLE_*`）
+- 使う Actions はコミット SHA に固定。OpenCode 本体と llama.cpp はキャッシュして毎回の取得を省く
+- `/oc` は廃止した。ハブ自身を触るときも `/run gentaron/agent-runner` を使う（書き込み用トークンと OpenCode を同じジョブに置かないため）
 
 ## 守っていること
 
