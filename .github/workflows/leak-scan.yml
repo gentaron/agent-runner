@@ -1,0 +1,37 @@
+name: leak-scan
+# leak-scan ブランチ専用の一時調査（非公開リポジトリの中で結果を見るため。確認後に削除する）
+on:
+  push:
+    branches: [leak-scan]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gentaron/genesisvault
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - run: go install github.com/zricethezav/gitleaks/v8@6eaad039603a4de39fddd1cf5f727391efe9974e
+      - name: Scan full history (redacted)
+        run: |
+          printf '[extend]\nuseDefault = true\n' > /tmp/cfg.toml
+          rm -f .gitleaksignore
+          set +e
+          "$(go env GOPATH)/bin/gitleaks" git . --log-opts="--all" --redact=100 --no-banner --ignore-gitleaks-allow \
+            --config=/tmp/cfg.toml --report-format=json --report-path=/tmp/r.json
+          set -e
+          echo "total: $(jq length /tmp/r.json)"
+          echo "--- by rule"; jq -r '.[].RuleID' /tmp/r.json | sort | uniq -c | sort -rn
+          echo "--- by file"; jq -r '.[].File' /tmp/r.json | sort | uniq -c | sort -rn | head -40
+          echo "--- still present at HEAD?"
+          jq -r '.[]|"\(.RuleID)\t\(.File)\t\(.StartLine)\t\(.Commit[0:7])\t\(.Date[0:10])"' /tmp/r.json | while IFS=$'\t' read -r rule file line c d; do
+            if [ -f "$file" ]; then here=present; else here=gone; fi
+            echo "$rule | $file:$line | $c $d | file $here"
+          done | sort -u | head -60
