@@ -38,3 +38,7 @@ jobs:
             echo "$mark | $q -> $out (want $want_repo/$want_dec, ${dt}s)" | tee -a "$GITHUB_STEP_SUMMARY"
           done < slm/testset.txt
           echo "score: $ok / $n" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$n" -eq 0 ] || [ "$ok" -ne "$n" ]; then
+            echo "Routing test set is empty or contains mismatches." >&2
+            exit 1
+          fi
