@@ -21,7 +21,18 @@ jobs:
       - run: go install github.com/zricethezav/gitleaks/v8@6eaad039603a4de39fddd1cf5f727391efe9974e
       - name: Scan full history (redacted)
         run: |
-          printf '[extend]\nuseDefault = true\n' > /tmp/cfg.toml
+          cat > /tmp/cfg.toml <<'TOML'
+          [extend]
+          useDefault = true
+
+          [[allowlists]]
+          description = "note.com article IDs in synced vault notes (public, also in the URL)"
+          condition = "AND"
+          paths = ['''^data/vault/note/[^/]+\.md$''']
+          regexTarget = "line"
+          regexes = ['''^key: n[0-9a-f]{12}$''']
+          TOML
+          cat /tmp/cfg.toml
           rm -f .gitleaksignore
           set +e
           "$(go env GOPATH)/bin/gitleaks" git . --log-opts="--all" --redact=100 --no-banner --ignore-gitleaks-allow \
