@@ -18,7 +18,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for tag in $(gh release list -R ggml-org/llama.cpp --limit 15 --json tagName -q '.[].tagName'); do
-            asset=$(gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -iE 'ubuntu|linux' | grep -iE 'x64|x86_64|amd64' | grep -viE 'vulkan|cuda|rocm|sycl|musa|kompute|opencl|arm|aarch|s390' | head -1)
+            asset=$(gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1)
             [ -n "$asset" ] && break
           done
           echo "llama.cpp $tag / asset: $asset"
