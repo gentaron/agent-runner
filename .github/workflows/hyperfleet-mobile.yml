@@ -50,6 +50,7 @@ jobs:
         run: |
           if [ "$TRACK" = "geometry" ]; then
             python research/geometry/cosmohedron_facets.py --out out/research/geometry
+            python research/geometry/exact_decagon.py --out out/research/geometry
           elif [ "$TRACK" = "bio" ]; then
             python research/bio/real_pbmc.py --out out/research/bio
           else
