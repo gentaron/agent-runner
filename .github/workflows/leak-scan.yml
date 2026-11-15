@@ -29,8 +29,7 @@ jobs:
           description = "note.com article IDs in synced vault notes (public, also in the URL)"
           condition = "AND"
           paths = ['''^data/vault/note/[^/]+\.md$''']
-          regexTarget = "line"
-          regexes = ['''^key: n[0-9a-f]{12}$''']
+          regexes = ['''^n[0-9a-f]{12}$''']
           TOML
           cat /tmp/cfg.toml
           rm -f .gitleaksignore
