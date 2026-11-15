@@ -52,7 +52,9 @@ def main() -> None:
     input_cells, input_genes = int(adata.n_obs), int(adata.n_vars)
 
     adata.var["mt"] = adata.var_names.str.upper().str.startswith("MT-")
-    sc.pp.calculate_qc_metrics(adata, qc_vars=["mt"], percent_top=None, log1p=False)
+    sc.pp.calculate_qc_metrics(adata, qc_vars=["mt"], percent_top=None, log1p=False, inplace=True)
+    if "pct_counts_mt" not in adata.obs:
+        raise RuntimeError("QC metrics were not attached to cells")
     # Prespecified basic filters, not tuned after seeing clusters.
     sc.pp.filter_cells(adata, min_genes=200)
     sc.pp.filter_genes(adata, min_cells=3)
