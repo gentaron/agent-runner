@@ -1,0 +1,117 @@
+name: dispatch
+
+# agent-runner をハブにして、ほかのリポジトリで OpenCode を動かす。
+# Issue に次の形でコメントする（gentaron 本人のコメントだけ反応）:
+#
+#   /run gentaron/VAIZ
+#   README の誤字を直して
+#
+#   1行目: /run <リポジトリ> [モデル]   （モデルを省くと opencode/big-pickle）
+#   2行目以降: OpenCode への指示
+#
+# 対象は allowed-repos.txt に書いたリポジトリだけ。
+# 変更があれば対象リポジトリにプルリクエストを作り、この Issue に結果を返す。
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dispatch
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: github.event.comment.user.login == 'gentaron' && startsWith(github.event.comment.body, '/run ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout hub
+        uses: actions/checkout@v4
+        with:
+          path: hub
+          persist-credentials: false
+
+      - name: Read request
+        id: req
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          first=$(printf '%s\n' "$BODY" | head -n1 | tr -d '\r')
+          repo=$(echo "$first" | awk '{print $2}')
+          model=$(echo "$first" | awk '{print $3}')
+          [ -z "$model" ] && model="opencode/big-pickle"
+          printf '%s\n' "$BODY" | tail -n +2 > "$RUNNER_TEMP/prompt.txt"
+          if ! [[ "$repo" =~ ^gentaron/[A-Za-z0-9._-]+$ ]]; then echo "リポジトリ名が正しくない: $repo"; exit 1; fi
+          if ! grep -qxF "$repo" hub/allowed-repos.txt; then echo "allowed-repos.txt に無いリポジトリ: $repo"; exit 1; fi
+          if ! [[ "$model" =~ ^[A-Za-z0-9._/-]+$ ]]; then echo "モデル名が正しくない: $model"; exit 1; fi
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/prompt.txt"; then echo "2行目以降に指示がない"; exit 1; fi
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout target
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.req.outputs.repo }}
+          token: ${{ secrets.TARGET_TOKEN }}
+          path: target
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install OpenCode (pinned)
+        run: npm install -g opencode-ai@1.19.5
+
+      # OpenCode には対象リポジトリの書き込み用トークンを渡さない（APIキーだけ）
+      - name: Run OpenCode
+        working-directory: target
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_CONFIG: ${{ github.workspace }}/hub/opencode.json
+          MODEL: ${{ steps.req.outputs.model }}
+        run: |
+          set +e
+          opencode run -m "$MODEL" "$(cat "$RUNNER_TEMP/prompt.txt")" > "$RUNNER_TEMP/out.txt" 2>&1
+          echo "exit=$?" >> "$RUNNER_TEMP/out.txt"
+          tail -c 4000 "$RUNNER_TEMP/out.txt"
+
+      - name: Open pull request
+        working-directory: target
+        env:
+          GH_TOKEN: ${{ secrets.TARGET_TOKEN }}
+          REPO: ${{ steps.req.outputs.repo }}
+          SOURCE_URL: ${{ github.event.comment.html_url }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then echo "変更なし" > "$RUNNER_TEMP/pr.txt"; exit 0; fi
+          br="agent/run-$RUN_ID"
+          git config user.name "agent-runner"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$br"
+          git add -A
+          git commit -q -m "agent-runner: run $RUN_ID"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$br"
+          gh pr create -R "$REPO" --head "$br" --title "agent-runner: run $RUN_ID" \
+            --body "agent-runner からの変更です。依頼元: $SOURCE_URL" > "$RUNNER_TEMP/pr.txt"
+
+      - name: Report back
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ steps.req.outputs.repo }}
+        run: |
+          {
+            echo "対象: ${REPO:-（読み取れず）}"
+            echo "結果: $(cat "$RUNNER_TEMP/pr.txt" 2>/dev/null || echo 'プルリクエストなし（失敗した可能性あり）')"
+            echo
+            echo "OpenCode の出力（最後の部分）:"
+            echo '```'
+            tail -c 1500 "$RUNNER_TEMP/out.txt" 2>/dev/null || echo "(出力なし)"
+            echo '```'
+            echo "[実行ログ]($RUN_URL)"
+          } > "$RUNNER_TEMP/report.md"
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" -F "$RUNNER_TEMP/report.md"
