@@ -2,7 +2,7 @@
 
 既存のエージェントハブを壊さず、**実測データと厳密な数学計算を扱う、実行可能な研究トラック**を追加する。AIに研究内容を作文させるだけではなく、外部の実データ・数学的対象・物理ハードウェアを扱う。
 
-- **正の幾何学:** Cosmohedraの実際のファセットラベルを非交差対角線の集合として厳密列挙。論文の4〜9点の値と照合。**全次元の面束やcanonical formは未実装**。
+- **正の幾何学:** Cosmohedraの実際のファセットラベルを非交差対角線の集合として厳密列挙。論文の4〜9点の値と照合。さらに5点の組合せ型をもつ**有理数座標の凸十角形**と10本の厳密な支持半空間を構成。これは論文に固有の座標実現ではない。**全次元の面束やcanonical formは未実装**。
 - **計算生物学:** 10x Genomicsが実測したPBMC3kの単一細胞カウントをScanpyで品質管理・クラスタリング・マーカー検定。合成データは使わない。
 - **量子:** IBMの**物理QPU限定**でCHSH相関を測定。シミュレータへの自動切り替えはしない。ユーザーの明示的承認と本人のAPI認証が必要。
 
@@ -24,7 +24,7 @@ GitHubのこの非公開リポジトリのIssueに、所有者アカウントか
 
 `Actions` → `Hyperfleet research (measured data and physical hardware)` → `Run workflow` → `track`を指定。
 
-- `geometry`: Python標準ライブラリのみで4〜9点のCosmohedra facetを実計算。`summary.json` と `cosmohedron_N_facet_labels.json`。
+- `geometry`: Python標準ライブラリのみで4〜9点のCosmohedra facetを実計算。`summary.json` と `cosmohedron_N_facet_labels.json`、`cosmohedron_5_exact_decagon.json`。
 - `bio`: 公開PBMC3k実測データをScanpyから取得。`provenance.json`、`processed_pbmc3k.h5ad`、`cluster_counts.csv`、`all_ranked_markers.csv`、`top15_markers_by_cluster.csv`、`umap_clusters.png`。
 - `quantum`: GitHub Secretsに `QISKIT_IBM_TOKEN` と `QISKIT_IBM_INSTANCE` を登録し、`ibm_backend` に利用可能な実機名を指定。`qpu_confirmation` に **RUN_REAL_QPU** と書くときだけIBM量子ハードウェアへ送信する。**実機利用は課金・使用枠消費の可能性がある**。送信後 `job_submission.json` にジョブID、取得完了後 `observed_chsh.json` に実測カウントとCHSH値が出力される。待ち行列が長い場合は `quantum_job_id` にジョブIDを入力して取得する。
 
