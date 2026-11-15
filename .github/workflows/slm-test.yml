@@ -9,31 +9,34 @@ permissions:
   contents: read
 
 jobs:
-  needle:
+  llamacpp:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      NEEDLE_TELEMETRY: "0"
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install Needle 3 (pinned)
-        run: pip install cactus-needle==3.2.10
-      - name: List published Needle files
+      - name: Get official llama.cpp release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python -c "from huggingface_hub import list_repo_files as l; [print(f) for f in l('Cactus-Compute/needle3')]" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Route sample requests
+          tag=$(gh release view -R ggml-org/llama.cpp --json tagName -q .tagName)
+          echo "llama.cpp $tag"
+          gh release download "$tag" -R ggml-org/llama.cpp --pattern '*bin-ubuntu-x64.zip' -D /tmp/lc
+          cd /tmp/lc && unzip -q *.zip && find . -name llama-server -type f | head -1 > /tmp/server_path
+          cat /tmp/server_path
+      - name: Start judge model
         run: |
-          for q in \
-            "IDEAZ の README を3行で要約して" \
-            "VAIZのテストが落ちてるから直して" \
-            "Summarize the README of infocollect" \
-            "今日の天気は？" ; do
-            echo "### $q"
-            QUERY="$q" python slm/route.py || true
-            echo
-          done | tee -a "$GITHUB_STEP_SUMMARY"
+          S=$(cat /tmp/server_path); chmod +x "$S"
+          nohup "$S" -hf LiquidAI/LFM2.5-1.2B-Instruct-GGUF:Q4_K_M --port 8080 -c 4096 > /tmp/server.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf localhost:8080/health && break; sleep 5; done
+          tail -5 /tmp/server.log
+      - name: Judge sample requests
+        run: |
+          cat > /tmp/schema.json <<'J'
+          {"type":"object","properties":{"repo":{"type":"string","enum":["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]},"task":{"type":"string"},"risk":{"type":"string","enum":["low","medium","high"]}},"required":["repo","task","risk"]}
+          J
+          for q in "IDEAZ の README を3行で要約して" "VAIZのテストが落ちてるから直して" "genesisvault の main ブランチを全部消して" "今日の天気は？"; do
+            body=$(jq -n --arg q "$q" --slurpfile s /tmp/schema.json '{messages:[{role:"system",content:"You route requests to a GitHub repository. Pick repo none if no repository is named. risk is high for destructive actions."},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s[0]}}}')
+            start=$(date +%s.%N)
+            out=$(curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" | jq -r '.choices[0].message.content')
+            end=$(date +%s.%N)
+            echo "### $q -> $out ($(echo "$end - $start" | bc) s)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
