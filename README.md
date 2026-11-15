@@ -45,3 +45,7 @@ README の誤字を直して
 - 会話の共有（share）はオフ
 - `opencode.json` で Web 取得と作業フォルダ外へのアクセスを禁止
 - 同時に動くのは1つ、1回15分まで
+
+## AI Hyperfleet：実測データ・厳密数学・物理QPUの研究ラボ
+
+[research/README.md](research/README.md) に実行方法、制約、出典、スマホからの `/lab geometry` と `/lab bio` コマンドを記載。既存の `/oc` `/run` `/ask` は変更しない。実QPUの利用はActionsから明示的に承認する方式。

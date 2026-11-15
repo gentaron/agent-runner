@@ -1,0 +1,85 @@
+name: Hyperfleet mobile laboratory
+
+# Only the owner can request public-data research. No direct shell prompts.
+# Physical QPU submission is intentionally excluded from issue comments.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: hyperfleet-lab-phone
+  cancel-in-progress: false
+
+jobs:
+  research:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == 'gentaron' &&
+      (startsWith(github.event.comment.body, '/lab geometry') ||
+       startsWith(github.event.comment.body, '/lab bio'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Parse ONLY exact approved lab commands
+        id: input
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          first_line=$(printf '%s\n' "$BODY" | head -n 1)
+          case "$first_line" in
+            "/lab geometry") echo "track=geometry" >> "$GITHUB_OUTPUT" ;;
+            "/lab bio") echo "track=bio" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unsupported lab command; nothing was executed." >&2; exit 1 ;;
+          esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Load scientific bio dependencies only when needed
+        if: steps.input.outputs.track == 'bio'
+        run: python -m pip install -r research/bio/requirements.txt
+      - name: Execute research on exact math objects or observed measurements
+        env:
+          TRACK: ${{ steps.input.outputs.track }}
+        run: |
+          if [ "$TRACK" = "geometry" ]; then
+            python research/geometry/cosmohedron_facets.py --out out/research/geometry
+            python research/geometry/exact_decagon.py --out out/research/geometry
+          elif [ "$TRACK" = "bio" ]; then
+            python research/bio/real_pbmc.py --out out/research/bio
+          else
+            exit 1
+          fi
+      - name: Attach research outputs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hyperfleet-mobile-research
+          path: out/research/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Return a traceable result link
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          TRACK: ${{ steps.input.outputs.track }}
+          RESULT: ${{ job.status }}
+        run: |
+          if [ "$RESULT" = "success" ]; then
+            msg="研究ジョブが完了しました。成果物は実行ページの Artifacts から取得できます。"
+          else
+            msg="研究ジョブが失敗しました。失敗原因は実行ページのログを確認してください。"
+          fi
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" \
+            -b "$msg
+
+          対象: $TRACK
+          状態: $RESULT
+          実行: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

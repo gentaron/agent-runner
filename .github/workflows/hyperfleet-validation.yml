@@ -1,0 +1,64 @@
+name: Hyperfleet research validation
+
+on:
+  pull_request:
+    paths:
+      - 'research/**'
+      - '.github/workflows/hyperfleet-research.yml'
+      - '.github/workflows/hyperfleet-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  exact-and-safety-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile and test research programs without hardware or access tokens
+        run: |
+          python -m compileall -q research
+          python -m unittest discover -s research/tests -p 'test_*.py' -v
+      - name: Run an independent exact mathematics job
+        run: python research/geometry/cosmohedron_facets.py --out out/research/geometry --max-points 9
+      - name: Validate rational convex geometry without floating-point heuristics
+        run: python research/geometry/exact_decagon.py --out out/research/geometry
+      - name: Attach published-value comparison and facet sets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cosmohedron-PR-validation
+          path: out/research/geometry/
+          retention-days: 7
+
+  measured-bio-evidence:
+    # The live 10x measurements are processed during PR validation, not simulated.
+    # No secrets, write permissions, synthetic data, or external device controls.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: research/bio/requirements.txt
+      - name: Install reproducible single-cell analysis environment
+        run: python -m pip install -r research/bio/requirements.txt
+      - name: Download measured 10x expression data and analyze
+        run: python research/bio/real_pbmc.py --out out/research/bio
+      - name: Preserve real-data provenance and analysis results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: measured-pbmc3k-PR-validation
+          path: out/research/bio/
+          if-no-files-found: warn
+          retention-days: 7
