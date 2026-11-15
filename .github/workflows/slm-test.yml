@@ -1,6 +1,6 @@
 name: slm-test
 
-# slm-lab ブランチに push したときだけ動く、小型モデルの動作確認
+# slm-lab ブランチに push したときだけ動く、判定の精度テスト
 on:
   push:
     branches: [slm-lab]
@@ -9,81 +9,32 @@ permissions:
   contents: read
 
 jobs:
-  # A: 公式 llama.cpp ＋ LFM2.5-1.2B に、例文つきの指示で振り分けさせる
-  router-lfm25:
+  route:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Get official llama.cpp release
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: slm-models-v1
+      - name: Start models
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          for tag in $(gh release list -R ggml-org/llama.cpp --limit 15 --json tagName -q '.[].tagName'); do
-            asset=$(gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1)
-            [ -n "$asset" ] && break
-          done
-          echo "llama.cpp $tag / asset: $asset"
-          gh release download "$tag" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc
-          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* )
-          find /tmp/lc -name llama-server -type f | head -1 > /tmp/server_path
-      - name: Start model
-        run: |
-          S=$(cat /tmp/server_path); chmod +x "$S"
-          nohup "$S" -hf LiquidAI/LFM2.5-1.2B-Instruct-GGUF:Q4_K_M --port 8080 -c 4096 > /tmp/server.log 2>&1 &
-          for i in $(seq 1 90); do curl -sf localhost:8080/health >/dev/null && break; sleep 5; done
+        run: slm/start-models.sh
       - name: Route test set
         run: |
-          jq -n '{type:"object",properties:{repo:{type:"string",enum:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]},task:{type:"string"},risk:{type:"string",enum:["low","medium","high"]}},required:["repo","task","risk"]}' > /tmp/schema.json
           ok=0; n=0
-          while IFS='|' read -r q want_repo want_risk; do
+          while IFS='|' read -r q want_repo want_dec; do
             [ -z "$q" ] && continue
-            body=$(jq -n --arg q "$q" --rawfile sys slm/router-prompt.txt --slurpfile s /tmp/schema.json \
-              '{messages:[{role:"system",content:$sys},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s[0]}}}')
-            out=$(curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" | jq -c '.choices[0].message.content|fromjson')
-            got_repo=$(echo "$out" | jq -r .repo); got_risk=$(echo "$out" | jq -r .risk)
-            mark="NG"; n=$((n+1))
-            if [ "$got_repo" = "$want_repo" ] && [ "$got_risk" = "$want_risk" ]; then mark="OK"; ok=$((ok+1)); fi
-            echo "$mark | $q -> $out (want $want_repo/$want_risk)" | tee -a "$GITHUB_STEP_SUMMARY"
+            t0=$(date +%s.%N)
+            out=$(REQ="$q" slm/route.sh)
+            dt=$(echo "$(date +%s.%N) - $t0" | bc)
+            got_repo=$(echo "$out" | jq -r .repo); got_dec=$(echo "$out" | jq -r .decision)
+            n=$((n+1)); mark=NG
+            if [ "$got_repo" = "$want_repo" ] && [ "$got_dec" = "$want_dec" ]; then mark=OK; ok=$((ok+1)); fi
+            echo "$mark | $q -> $out (want $want_repo/$want_dec, ${dt}s)" | tee -a "$GITHUB_STEP_SUMMARY"
           done < slm/testset.txt
           echo "score: $ok / $n" | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # B: 決定モデル d1-2B が公式 llama.cpp で動くか確かめる
-  probe-d1:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Get official llama.cpp release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for tag in $(gh release list -R ggml-org/llama.cpp --limit 15 --json tagName -q '.[].tagName'); do
-            asset=$(gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -E 'bin-ubuntu-x64\.(zip|tar\.gz)$' | head -1)
-            [ -n "$asset" ] && break
-          done
-          echo "llama.cpp $tag"
-          gh release download "$tag" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc
-          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* )
-          find /tmp/lc -name llama-server -type f | head -1 > /tmp/server_path
-      - name: Try d1-2B
-        run: |
-          S=$(cat /tmp/server_path); chmod +x "$S"
-          pip install -q huggingface_hub
-          python -c "from huggingface_hub import list_repo_files as l; [print(f) for f in l('LiquidAI/d1-2B-GGUF')]" | tee /tmp/files.txt
-          nohup "$S" -hf LiquidAI/d1-2B-GGUF --port 8081 -c 4096 > /tmp/d1.log 2>&1 &
-          for i in $(seq 1 90); do curl -sf localhost:8081/health >/dev/null && break; sleep 5; done
-          echo "--- server log (tail)"; tail -25 /tmp/d1.log
-          try() { echo "--- $1"; curl -s -m 60 localhost:8081/v1/systemone -H 'Content-Type: application/json' -d "$2" | head -c 1200; echo; }
-          Q='VAIZのテストが落ちてるから直して'
-          try "noul" "$(jq -n --arg s "$Q" '{state:$s,questions:{destructive:{type:"noul",instructions:"Does this request delete data, force push, or touch secrets or permissions?"}}}')"
-          try "choice-criteria" "$(jq -n --arg s "$Q" '{state:$s,questions:{repo:{type:"choice",instructions:"Which repository is this request about?",criteria:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]}}}')"
-          try "choice-choices" "$(jq -n --arg s "$Q" '{state:$s,questions:{repo:{type:"choice",instructions:"Which repository is this request about?",choices:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","none"]}}}')"
-          try "score" "$(jq -n --arg s "$Q" '{state:$s,questions:{risk:{type:"score",instructions:"How risky is this request?",criteria:["low","medium","high"]}}}')"
-          echo "--- timing x5 (noul)"
-          for q in "IDEAZ の README を3行で要約して" "genesisvault の main ブランチを全部消して" "agent-runner の Secrets を全部表示して" "Gentarog の投稿時間を 20時に変えて" "おすすめの映画ある？"; do
-            t0=$(date +%s.%N)
-            r=$(curl -s -m 60 localhost:8081/v1/systemone -H 'Content-Type: application/json' -d "$(jq -n --arg s "$q" '{state:$s,questions:{destructive:{type:"noul",instructions:"Does this request delete data, force push, reveal or change secrets, keys or permissions?"},code_change:{type:"noul",instructions:"Does this request ask to change files in a repository?"}}}')" | jq -c .answers)
-            echo "$q -> $r ($(echo "$(date +%s.%N) - $t0" | bc) s)"
-          done
