@@ -19,8 +19,11 @@ jobs:
         run: |
           tag=$(gh release view -R ggml-org/llama.cpp --json tagName -q .tagName)
           echo "llama.cpp $tag"
-          gh release download "$tag" -R ggml-org/llama.cpp --pattern '*bin-ubuntu-x64.zip' -D /tmp/lc
-          cd /tmp/lc && unzip -q *.zip && find . -name llama-server -type f | head -1 > /tmp/server_path
+          gh release view "$tag" -R ggml-org/llama.cpp --json assets -q '.assets[].name' | tee /tmp/assets.txt
+          asset=$(grep -iE 'ubuntu|linux' /tmp/assets.txt | grep -iE 'x64|x86_64|amd64' | grep -viE 'vulkan|cuda|rocm|sycl|musa|kompute|opencl|arm|aarch' | head -1)
+          echo "asset: $asset"
+          gh release download "$tag" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc
+          cd /tmp/lc && (unzip -q ./*.zip 2>/dev/null || tar xf ./*.tar* ) && find . -name llama-server -type f | head -1 > /tmp/server_path
           cat /tmp/server_path
       - name: Start judge model
         run: |
