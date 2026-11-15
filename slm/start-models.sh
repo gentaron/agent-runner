@@ -9,7 +9,7 @@ asset="llama-${LLAMA_TAG}-bin-ubuntu-x64.tar.gz"
 mkdir -p /tmp/lc
 if [ ! -x /tmp/lc/server ]; then
   gh release download "$LLAMA_TAG" -R ggml-org/llama.cpp --pattern "$asset" -D /tmp/lc --clobber
-  tar xf "/tmp/lc/$asset" -C /tmp/lc
+  tar xf "/tmp/lc/$asset" -C /tmp/lc && rm -f "/tmp/lc/$asset"
   ln -sf "$(find /tmp/lc -name llama-server -type f | head -1)" /tmp/lc/server
 fi
 chmod +x "$(readlink -f /tmp/lc/server)"
