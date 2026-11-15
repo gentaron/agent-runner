@@ -45,7 +45,7 @@ jobs:
           BODY: ${{ github.event.comment.body }}
         run: |
           REQ=$(printf '%s' "$BODY" | sed '1s#^/ask[[:space:]]*##')
-          out=$(REQ="$REQ" slm/route.sh)
+          out=$(REQ="$REQ" bash slm/route.sh)
           echo "$out"
           echo "$out" > "$RUNNER_TEMP/route.json"
           echo "decision=$(echo "$out" | jq -r .decision)" >> "$GITHUB_OUTPUT"
