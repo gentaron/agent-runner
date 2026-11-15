@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hyperfleet-research-${{ github.ref }-${{ github.event.inputs.track }
+  group: hyperfleet-research-${{ github.ref }}-${{ github.event.inputs.track }}
   cancel-in-progress: false
 
 jobs:
@@ -91,8 +91,8 @@ jobs:
           persist-credentials: false
       - name: Operator approval and target guard
         env:
-          CONFIRM: ${{ github.event.inputs.qpu_confirmation }
-          BACKEND: ${{ github.event.inputs.ibm_backend }
+          CONFIRM: ${{ github.event.inputs.qpu_confirmation }}
+          BACKEND: ${{ github.event.inputs.ibm_backend }}
         run: |
           test "$CONFIRM" = "RUN_REAL_QPU" || { echo "Physical QPU operator confirmation required" >&2; exit 1; }
           test -n "$BACKEND" || { echo "Select an explicitly named IBM physical backend" >&2; exit 1; }
@@ -104,11 +104,11 @@ jobs:
         run: python -m pip install -r research/quantum/requirements.txt
       - name: Submit or retrieve a REAL QPU measurement
         env:
-          QISKIT_IBM_TOKEN: ${{ secrets.QISKIT_IBM_TOKEN }
-          QISKIT_IBM_INSTANCE: ${{ secrets.QISKIT_IBM_INSTANCE }
-          IBM_BACKEND: ${{ github.event.inputs.ibm_backend }
-          CONFIRM_REAL_QPU: ${{ github.event.inputs.qpu_confirmation }
-          JOB_ID: ${{ github.event.inputs.quantum_job_id }
+          QISKIT_IBM_TOKEN: ${{ secrets.QISKIT_IBM_TOKEN }}
+          QISKIT_IBM_INSTANCE: ${{ secrets.QISKIT_IBM_INSTANCE }}
+          IBM_BACKEND: ${{ github.event.inputs.ibm_backend }}
+          CONFIRM_REAL_QPU: ${{ github.event.inputs.qpu_confirmation }}
+          JOB_ID: ${{ github.event.inputs.quantum_job_id }}
         run: |
           python research/quantum/real_ibm_chsh.py --out out/research/quantum --shots 256 --retrieve-job-id "$JOB_ID"
       - name: Upload QPU job ID and observed measurements when available
