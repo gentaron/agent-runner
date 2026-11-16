@@ -48,3 +48,4 @@ gentaron/aiblogmaker
 gentaron/CryptoMemeCoin
 gentaron/nebura
 gentaron/calculator
+gentaron/QAIZ

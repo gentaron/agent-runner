@@ -1,0 +1,24 @@
+name: Specialist route schema consistency
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  qaiz-route-static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate offline route schema and policy wiring
+        run: |
+          set -euo pipefail
+          bash -n slm/route.sh
+          grep -qxF 'gentaron/QAIZ' allowed-repos.txt
+          grep -qF '"QAIZ"' slm/route.sh
+          grep -qF -- '- QAIZ:' slm/router-prompt.txt
+          grep -qF '|QAIZ|go' slm/testset.txt
+          grep -qF '|QAIZ|blocked' slm/testset.txt

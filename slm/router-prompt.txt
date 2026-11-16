@@ -9,6 +9,7 @@ repo: the repository the request is about. Choose from:
 - Gentarog: daily auto blog posts
 - genesisvault: Genesis Vault content site and pipeline
 - Mathematical-Physics-Lab-: positive geometry, Cosmohedra, exact symbolic mathematics and mathematical physics research
+- QAIZ: quantitative finance research, point-in-time data and market analytics
 - none: no repository is named, or it is not a coding request
 task: a short description of what to do, in the language of the request.
 
@@ -19,3 +20,5 @@ Examples:
 "今日の天気は？" -> {"repo":"none","task":"天気の質問"}
 
 "Cosmohedraのcanonical formを数理物理ラボで検証して" -> {"repo":"Mathematical-Physics-Lab-","task":"Cosmohedraのcanonical formを検証"}
+
+"QAIZのファクター計算におけるデータリーケージを検査して" -> {"repo":"QAIZ","task":"ファクター計算のデータリーケージを検査"}
