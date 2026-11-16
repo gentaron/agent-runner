@@ -26,6 +26,10 @@ on:
       source_url:
         type: string
         required: true
+      pr_title:
+        type: string
+        required: false
+        default: ""
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -173,15 +177,18 @@ jobs:
           REPO: ${{ inputs.repo }}
           SOURCE_URL: ${{ inputs.source_url }}
           RUN_ID: ${{ github.run_id }}
+          PR_TITLE: ${{ inputs.pr_title }}
         run: |
+          title="${PR_TITLE:-agent-runner: run $RUN_ID}"
           git apply --index "$RUNNER_TEMP/result/changes.patch"
           br="agent/run-$RUN_ID"
           git config user.name "agent-runner"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$br"
-          git commit -q -m "agent-runner: run $RUN_ID"
-          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$br"
-          gh pr create -R "$REPO" --head "$br" --title "agent-runner: run $RUN_ID" \
+          git commit -q -m "$title" -m "agent-runner run $RUN_ID"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$br" \
+            || { touch "$RUNNER_TEMP/push_denied"; exit 1; }
+          gh pr create -R "$REPO" --head "$br" --title "$title" \
             --body "agent-runner からの変更です。依頼元: $SOURCE_URL" > "$RUNNER_TEMP/pr.txt"
 
       - name: Report back
@@ -200,6 +207,7 @@ jobs:
           elif [ "$WORK" != "success" ]; then result="❌ 作業の準備で失敗しました（対象の確認か取得でつまずいた可能性）"
           elif [ "$STATE" = "failed" ]; then result="❌ OpenCode が全部の試行で失敗しました。何も変更していません"
           elif [ "$STATE" = "none" ]; then result="✅ 完了（ファイルの変更なし）"
+          elif [ -f "$RUNNER_TEMP/push_denied" ]; then result="❌ 作業はできましたが、対象リポジトリに書き込めませんでした。TARGET_TOKEN の対象リポジトリと権限（Contents と Pull requests を Read and write）を直してから、実行ログの画面で Re-run failed jobs を押すと、同じ変更で PR を作り直せます（7日以内）"
           elif [ "$STATE" = "blocked" ]; then result="⚠️ .github 以下を変える変更だったので、PR は作りませんでした（成果物で中身を確認できます）"
           else result="❌ PR の作成に失敗しました"
           fi

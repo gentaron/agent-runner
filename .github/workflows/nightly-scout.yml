@@ -15,8 +15,6 @@ on:
         description: "true にすると、選ぶところまでで止める（PR を作らない）"
         type: boolean
         default: false
-  push:
-    branches: [scout-lab, scout-live]
 
 permissions:
   contents: read
@@ -132,7 +130,7 @@ jobs:
       - name: Final plan
         id: final
         env:
-          DRY: ${{ github.ref_name == 'scout-lab' || inputs.dry_run == true }}
+          DRY: ${{ inputs.dry_run == true }}
         run: |
           count=$(jq '.picks | length' "$RUNNER_TEMP/plan.json")
           [ "$DRY" = "true" ] && count=0
@@ -180,6 +178,7 @@ jobs:
     with:
       repo: ${{ matrix.pick.repo }}
       prompt: ${{ matrix.pick.prompt }}
+      pr_title: "${{ format('scout {0}', matrix.pick.title) }}"
       issue_number: ${{ fromJSON(needs.scout.outputs.issue) }}
       source_url: ${{ needs.scout.outputs.issue_url }}
     secrets:

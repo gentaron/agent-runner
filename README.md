@@ -35,6 +35,19 @@ README の誤字を直して
 - モデルは公式 llama.cpp（b12393 に固定）で GitHub Actions の中だけで動く。外部の API は使わない
 - 判定の精度は `slm-lab` ブランチの slm-test で確かめる（slm/testset.txt）
 
+## 夜間スカウト（毎晩 02:13 マレーシア時間）
+
+`nightly-scout` が毎晩、世界の新着（Hugging Face の論文と急上昇モデル、GitHub の新着人気リポジトリ、Hacker News、登録した書き手の RSS）を集め、
+許可リストのリポジトリに小さく取り込めるものを最大2件選んで、PR にする。
+
+- 集める: `scout/collect.py`（鍵なし。取れない情報源は飛ばす）。情報源は `scout/sources.json`
+- 選ぶ: 無料モデルが選ぶ。道具はすべて禁止、書き込み用トークンなし。優先順位は `scout/plan-prompt.txt`
+- 検める: `scout/plan.py`（候補に実在するか・許可リストか・長さ・禁止語・1リポジトリ1件）と `scout/risk.sh`（d1-2B。判定できなければ止める）
+- 実装する: `run-opencode` が PR を作る。自動マージはしない
+- 記録: 毎晩 `scout` ラベルの Issue が1つ立つ。扱った URL はそこから読み、二度選ばない
+- 試運転: Actions → nightly-scout → Run workflow で dry_run にチェック（選ぶところまで）
+- 件数の上限は `SCOUT_MAX`、対象は `allowed-repos.txt` と `scout/repos.txt`
+
 ## 失敗に強くする仕組み（2026-11-16）
 
 - OpenCode が失敗したら、`models.txt` の予備モデルで最大3回までやり直す（`bin/run-opencode.sh`）
