@@ -9,6 +9,9 @@ name: nightly-scout
 on:
   schedule:
     - cron: "13 18 * * *"
+  # 予備の起動口。毎晩のスケジュールタスクが「02:13 の回が始まっていない」と見たときだけ、ここに空のコミットを push して起こす
+  push:
+    branches: [scout-kick]
   workflow_dispatch:
     inputs:
       dry_run:
