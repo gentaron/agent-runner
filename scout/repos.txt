@@ -5,3 +5,4 @@ IDEAZ: daily blog topic and prompt generator (PWA)
 Gentarog: daily auto blog posts
 genesisvault: content site and multi-agent writing pipeline with deterministic quality gates
 Mathematical-Physics-Lab-: positive geometry, exact symbolic mathematics and mathematical physics research code
+QAIZ: quantitative finance research, point-in-time data and market analytics (private)

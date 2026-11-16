@@ -44,10 +44,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash slm/start-models.sh
+      - name: Build repository catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scout/catalog.py allowed-repos.txt scout/repos.txt > "$RUNNER_TEMP/catalog.txt"
       - name: Route and check risk
         id: r
         env:
           BODY: ${{ github.event.comment.body }}
+          ROUTER_CATALOG: ${{ runner.temp }}/catalog.txt
         run: |
           REQ=$(printf '%s' "$BODY" | sed '1s#^/ask[[:space:]]*##')
           out=$(REQ="$REQ" bash slm/route.sh)

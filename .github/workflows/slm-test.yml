@@ -29,7 +29,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash slm/start-models.sh
+      - name: Build repository catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scout/catalog.py allowed-repos.txt scout/repos.txt > "$RUNNER_TEMP/catalog.txt"
       - name: Route test set
+        env:
+          ROUTER_CATALOG: ${{ runner.temp }}/catalog.txt
         run: |
           ok=0; n=0
           while IFS='|' read -r q want_repo want_dec; do

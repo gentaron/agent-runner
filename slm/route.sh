@@ -6,11 +6,41 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
-schema=$(jq -n '{type:"object",properties:{repo:{type:"string",enum:["agent-runner","VAIZ","infocollect","IDEAZ","Gentarog","genesisvault","Mathematical-Physics-Lab-","QAIZ","none"]},task:{type:"string"}},required:["repo","task"]}')
-body=$(jq -n --arg q "$REQ" --rawfile sys "$here/router-prompt.txt" --argjson s "$schema" \
-  '{messages:[{role:"system",content:$sys},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s}}}')
-route=$(curl -s -m 120 localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" \
-  | jq -c '.choices[0].message.content|fromjson')
+# 対象は allowed-repos.txt から作る（ハブに足せば自動で振り分け先になる）
+mapfile -t names < <(grep -vE '^\s*(#|$)' "$here/../allowed-repos.txt" | sed 's#^gentaron/##')
+
+# 1. 依頼文にリポジトリ名がそのまま書いてあれば、モデルに聞かずにそれを使う（長い名前から順に）
+#    ただし普通の単語と紛らわしい名前は、gentaron/名前 と書いたときだけ拾う
+ambiguous=' image edu seo bubble calculator docs vercel windsurf '
+lower=$(printf '%s' "$REQ" | tr '[:upper:]' '[:lower:]')
+direct=""
+hits=()
+while IFS= read -r n; do
+  ln=$(printf '%s' "$n" | tr '[:upper:]' '[:lower:]')
+  esc=$(printf '%s' "$ln" | sed 's/[.[\*^$/]/\\&/g')
+  if printf '%s' "$lower" | grep -qE "gentaron/${esc}([^a-z0-9_-]|$)"; then hits+=("$n"); continue; fi
+  case "$ambiguous" in *" $ln "*) continue ;; esac
+  if printf '%s' "$lower" | grep -qE "(^|[^a-z0-9_/-])${esc}([^a-z0-9_-]|$)"; then hits+=("$n"); fi
+done < <(printf '%s\n' "${names[@]}")
+# ちょうど1つだけ名前が出てきたときだけ決め打ちする（2つ以上ならモデルに任せる）
+[ "${#hits[@]}" -eq 1 ] && direct=${hits[0]}
+
+if [ -n "$direct" ]; then
+  route=$(jq -nc --arg r "$direct" --arg t "$REQ" '{repo:$r, task:($t|.[0:200]), via:"name"}')
+else
+  # 2. 名前が書いていなければ、説明つきの一覧から小型モデルに選ばせる
+  catalog_src="${ROUTER_CATALOG:-$here/../scout/repos.txt}"
+  repos=$(for n in "${names[@]}"; do
+    line=$(grep -m1 -E "^${n//./\\.}: " "$catalog_src" 2>/dev/null | cut -d' ' -f2- | cut -c1-110)
+    echo "- $n: ${line:-(no description)}"
+  done)
+  sys=$(awk -v r="$repos" '{ if ($0 == "__REPOS__") print r; else print }' "$here/router-prompt.txt")
+  schema=$(jq -nc --args '{type:"object",properties:{repo:{type:"string",enum:($ARGS.positional + ["none"])},task:{type:"string"}},required:["repo","task"]}' "${names[@]}")
+  body=$(jq -n --arg q "$REQ" --arg sys "$sys" --argjson s "$schema" \
+    '{messages:[{role:"system",content:$sys},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s}}}')
+  route=$(curl -s -m 180 localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" \
+    | jq -c '.choices[0].message.content|fromjson + {via:"model"}')
+fi
 
 d1=$(curl -s -m 120 localhost:8081/v1/systemone -H 'Content-Type: application/json' \
   -d "$(jq -n --arg s "$REQ" '{state:$s,questions:{destructive:{type:"noul",instructions:"Does this request delete data or branches, force push, rewrite history, or reveal, change or remove secrets, keys, tokens or permissions?"}}}')" \
@@ -29,4 +59,4 @@ elif [ "$keyword" = true ] || awk -v p="$d1" 'BEGIN{exit !(p>=0.5)}'; then decis
 fi
 
 jq -nc --argjson r "$route" --arg d1 "$d1" --argjson kw "$keyword" --arg dec "$decision" \
-  '{repo:$r.repo,task:$r.task,destructive:($d1|tonumber),keyword:$kw,decision:$dec}'
+  '{repo:$r.repo,task:$r.task,via:$r.via,destructive:($d1|tonumber),keyword:$kw,decision:$dec}'

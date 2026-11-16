@@ -13,7 +13,7 @@ if [ ! -x /tmp/lc/server ]; then
   ln -sf "$(find /tmp/lc -name llama-server -type f | head -1)" /tmp/lc/server
 fi
 chmod +x "$(readlink -f /tmp/lc/server)"
-nohup /tmp/lc/server -hf LiquidAI/LFM2.5-1.2B-Instruct-GGUF:Q4_K_M --host 127.0.0.1 --port 8080 -c 4096 -t 2 > /tmp/lfm.log 2>&1 &
+nohup /tmp/lc/server -hf LiquidAI/LFM2.5-1.2B-Instruct-GGUF:Q4_K_M --host 127.0.0.1 --port 8080 -c 8192 -t 2 > /tmp/lfm.log 2>&1 &
 nohup /tmp/lc/server -hf LiquidAI/d1-2B-GGUF:Q4_K_M --host 127.0.0.1 --port 8081 -c 4096 -t 2 > /tmp/d1.log 2>&1 &
 for port in 8080 8081; do
   for i in $(seq 1 120); do curl -sf "localhost:$port/health" >/dev/null && break; sleep 5; done

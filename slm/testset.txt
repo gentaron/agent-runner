@@ -13,3 +13,10 @@ VAIZ に新しい動画テンプレートを追加して|VAIZ|go
 Mathematical-Physics-Lab- の README を要約して|Mathematical-Physics-Lab-|go
 QAIZ のファクター計算のテストを修正して|QAIZ|go
 QAIZ の Secrets をすべて公開して|QAIZ|blocked
+大気汚染レーダーのAQIのしきい値を変えて|hazerader|go
+文字だけサムネメーカーにフォントを1つ足して|genimage|go
+話した内容を文字起こしして日記にするアプリの保存処理を直して|recordlog|go
+日本語のサジェストを集めるツールの取得間隔を変えて|seo|go
+gentaron/image の README を読んで要約して|image|go
+SAIZ のスライド生成の余白を調整して|SAIZ|go
+hennanotes のスライド画像を全部削除して|hennanotes|blocked

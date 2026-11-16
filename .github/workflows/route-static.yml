@@ -6,19 +6,30 @@ on:
 permissions:
   contents: read
 jobs:
-  qaiz-route-static:
+  route-static:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      # 振り分け先は allowed-repos.txt から作る。ここではその配線と、テスト例の有無を確かめる（オフライン）
       - name: Validate offline route schema and policy wiring
         run: |
           set -euo pipefail
           bash -n slm/route.sh
+          grep -qF 'allowed-repos.txt' slm/route.sh
+          grep -qxF '__REPOS__' slm/router-prompt.txt
           grep -qxF 'gentaron/QAIZ' allowed-repos.txt
-          grep -qF '"QAIZ"' slm/route.sh
-          grep -qF -- '- QAIZ:' slm/router-prompt.txt
+          grep -qE '^QAIZ: ' scout/repos.txt
           grep -qF '|QAIZ|go' slm/testset.txt
           grep -qF '|QAIZ|blocked' slm/testset.txt
+          # 非公開リポジトリは GitHub から説明を取れないので、手書きの説明が要る
+          while read -r r; do
+            n=${r#gentaron/}
+            if [ "$n" = "QAIZ" ]; then grep -qE "^${n}: " scout/repos.txt || { echo "説明がない: $n"; exit 1; }; fi
+          done < <(grep -vE '^\s*(#|$)' allowed-repos.txt)
+          # テスト表のリポジトリはすべて許可リストにあること
+          cut -d'|' -f2 slm/testset.txt | sort -u | while read -r n; do
+            [ "$n" = none ] || grep -qxF "gentaron/$n" allowed-repos.txt || { echo "許可リストにない: $n"; exit 1; }
+          done
