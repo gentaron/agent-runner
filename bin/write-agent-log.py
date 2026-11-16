@@ -21,7 +21,7 @@ README = """# agent-log
 
 - 先頭の `---` で囲まれた部分は機械向けの要約です（date, repo, kind, source_url, files, model, run_url, pr_status）
 - 「やったこと」「なぜ」「出典」は、選んだ時点の計画です
-- 「変更したファイル」は実際の差分から機械的に書いたもので、正確です
+- 「変更したファイル」「変更の中身」「差分」は実際の差分から機械的に書いたもので、正確です（差分は長いと途中で切ります）
 - 「OpenCode の報告」は作業したモデル本人の申告で、人や CI が確かめたものではありません
 - pr_status は書いた時点のものです。マージされたかどうかは git の履歴で確かめてください
 
@@ -45,6 +45,42 @@ def yaml_str(s):
     return json.dumps(one_line(s), ensure_ascii=False)
 
 
+DIFF_LIMIT = 12000
+DEF_RE = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?(?:def|class|function|fn|func|interface|type)\s+([A-Za-z_][\w]*)")
+
+
+def parse_patch(patch):
+    """パッチからファイルごとの追加/削除行数と、新しく定義された名前を取り出す（決定的）"""
+    stats, cur = {}, None
+    for line in patch.splitlines():
+        if line.startswith("diff --git "):
+            m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
+            cur = m.group(2) if m else line[11:]
+            stats[cur] = {"add": 0, "del": 0, "defs": [], "new": False, "deleted": False}
+        elif cur is None:
+            continue
+        elif line.startswith("new file mode"):
+            stats[cur]["new"] = True
+        elif line.startswith("deleted file mode"):
+            stats[cur]["deleted"] = True
+        elif line.startswith("+++") or line.startswith("---"):
+            continue
+        elif line.startswith("+"):
+            stats[cur]["add"] += 1
+            m = DEF_RE.match(line[1:])
+            if m and m.group(1) not in stats[cur]["defs"]:
+                stats[cur]["defs"].append(m.group(1))
+        elif line.startswith("-"):
+            stats[cur]["del"] += 1
+    return stats
+
+
+def fence(text):
+    """本文に含まれるより長いバッククォートで囲む（差分の中身でマークダウンが壊れないように）"""
+    longest = max([len(m) for m in re.findall(r"`+", text)] + [2])
+    return "`" * (longest + 1)
+
+
 def main():
     target, result = sys.argv[1], sys.argv[2]
     env = os.environ
@@ -59,6 +95,10 @@ def main():
     model = one_line(read(os.path.join(result, "model"))) or "-"
     answer = read(os.path.join(result, "answer.md"), 4000).strip()
     attempts = read(os.path.join(result, "attempts.txt"), 2000).strip()
+    patch = read(os.path.join(result, "changes.patch"))
+    stats = parse_patch(patch)
+    total_add = sum(v["add"] for v in stats.values())
+    total_del = sum(v["del"] for v in stats.values())
     kind = "nightly-scout" if meta else "request"
     title = meta.get("title") or env.get("PR_TITLE") or "agent-runner run %s" % env.get("RUN_ID")
 
@@ -79,6 +119,8 @@ def main():
     if meta.get("source"):
         out.append("source_type: %s" % meta["source"])
     out.append("files: [%s]" % ", ".join(yaml_str(f) for f in files))
+    out.append("lines_added: %d" % total_add)
+    out.append("lines_removed: %d" % total_del)
     out.append("model: %s" % model)
     out.append("run_url: %s" % env.get("RUN_URL", ""))
     if env.get("ISSUE_URL"):
@@ -97,6 +139,19 @@ def main():
         out += ["", "## 出典", "", "- %s（%s）" % (one_line(meta["url"]), meta.get("source", "-"))]
     out += ["", "## 変更したファイル（実際の差分から）", ""]
     out += ["- `%s`" % f for f in files] or ["- なし"]
+    if stats:
+        out += ["", "## 変更の中身（実際の差分から）", ""]
+        out.append("合計 +%d / -%d 行" % (total_add, total_del))
+        out.append("")
+        for f, v in stats.items():
+            tag = "（新規）" if v["new"] else "（削除）" if v["deleted"] else ""
+            line = "- `%s`%s +%d / -%d" % (f, tag, v["add"], v["del"])
+            if v["defs"]:
+                line += " ／ 追加した定義: %s" % ", ".join("`%s`" % d for d in v["defs"][:20])
+            out.append(line)
+        body = patch if len(patch) <= DIFF_LIMIT else patch[:DIFF_LIMIT] + "\n… (%d 文字中 %d 文字で切りました。全体は PR の差分を見てください)" % (len(patch), DIFF_LIMIT)
+        f_ = fence(body)
+        out += ["", "## 差分", "", f_ + "diff", body.rstrip("\n"), f_]
     out += ["", "## OpenCode の報告（本人の申告。未検証）", "", answer or "（報告なし）"]
     if attempts:
         out += ["", "## 試行の記録", "", "```", attempts, "```"]
