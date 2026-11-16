@@ -141,7 +141,7 @@ jobs:
           count=$(jq '.picks | length' "$RUNNER_TEMP/plan.json")
           [ "$DRY" = "true" ] && count=0
           echo "count=$count" >> "$GITHUB_OUTPUT"
-          echo "matrix=$(jq -c '[.picks[] | {repo, prompt, title}]' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c '[.picks[] | {repo, prompt, title, log: ({title, task, why, url, source} | tojson)}]' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
           echo "DRY=$DRY" >> "$GITHUB_ENV"
 
       - name: Open tonight's record
@@ -187,6 +187,7 @@ jobs:
       pr_title: "${{ format('scout {0}', matrix.pick.title) }}"
       issue_number: ${{ fromJSON(needs.scout.outputs.issue) }}
       source_url: ${{ needs.scout.outputs.issue_url }}
+      log_json: ${{ matrix.pick.log }}
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}

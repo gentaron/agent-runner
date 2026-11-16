@@ -30,6 +30,11 @@ on:
         type: string
         required: false
         default: ""
+      # 夜間スカウトの選定情報（title, task, why, url, source）。対象リポジトリの agent-log/ に書く記録に使う
+      log_json:
+        type: string
+        required: false
+        default: ""
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -159,6 +164,15 @@ jobs:
           if grep -qE '^\.github/' "$r/files.txt"; then echo "state=blocked" >> "$GITHUB_OUTPUT"; exit 0; fi
           echo "state=ok" >> "$GITHUB_OUTPUT"
 
+      # 記録を書くスクリプトはハブ側のもの（対象リポジトリの中身は実行しない）
+      - name: Checkout hub (for the log writer)
+        if: steps.check.outputs.state == 'ok'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: hub
+          persist-credentials: false
+          sparse-checkout: bin
+
       - name: Checkout target (for publishing)
         if: steps.check.outputs.state == 'ok'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -177,10 +191,17 @@ jobs:
           REPO: ${{ inputs.repo }}
           SOURCE_URL: ${{ inputs.source_url }}
           RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ISSUE_URL: ${{ github.server_url }}/${{ github.repository }}/issues/${{ inputs.issue_number }}
           PR_TITLE: ${{ inputs.pr_title }}
+          LOG_JSON: ${{ inputs.log_json }}
         run: |
           title="${PR_TITLE:-agent-runner: run $RUN_ID}"
           git apply --index "$RUNNER_TEMP/result/changes.patch"
+          # このPRで何をしたかを agent-log/ に1件書く（あとで別のAIが読む記録）
+          log=$(python3 -I "$GITHUB_WORKSPACE/hub/bin/write-agent-log.py" . "$RUNNER_TEMP/result")
+          git add agent-log
+          echo "$log" > "$RUNNER_TEMP/log_path"
           br="agent/run-$RUN_ID"
           git config user.name "agent-runner"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -188,8 +209,9 @@ jobs:
           git commit -q -m "$title" -m "agent-runner run $RUN_ID"
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$br" \
             || { touch "$RUNNER_TEMP/push_denied"; exit 1; }
-          gh pr create -R "$REPO" --head "$br" --title "$title" \
-            --body "agent-runner からの変更です。依頼元: $SOURCE_URL" > "$RUNNER_TEMP/pr.txt"
+          printf '%s\n\n%s\n' "agent-runner からの変更です。依頼元: $SOURCE_URL" \
+            "このPRで何をしたかの記録: \`$log\`（あとで別のAIが読むための記録。マージすると main に残ります）" > "$RUNNER_TEMP/pr_body.md"
+          gh pr create -R "$REPO" --head "$br" --title "$title" --body-file "$RUNNER_TEMP/pr_body.md" > "$RUNNER_TEMP/pr.txt"
 
       - name: Report back
         if: always()
@@ -203,7 +225,7 @@ jobs:
         run: |
           r="$RUNNER_TEMP/result"
           model=$(cat "$r/model" 2>/dev/null || echo "-")
-          if [ -s "$RUNNER_TEMP/pr.txt" ]; then result="✅ PR を作りました: $(cat "$RUNNER_TEMP/pr.txt")"
+          if [ -s "$RUNNER_TEMP/pr.txt" ]; then result="✅ PR を作りました: $(cat "$RUNNER_TEMP/pr.txt") ／ 記録: \`$(cat "$RUNNER_TEMP/log_path" 2>/dev/null)\`"
           elif [ "$WORK" != "success" ]; then result="❌ 作業の準備で失敗しました（対象の確認か取得でつまずいた可能性）"
           elif [ "$STATE" = "failed" ]; then result="❌ OpenCode が全部の試行で失敗しました。何も変更していません"
           elif [ "$STATE" = "none" ]; then result="✅ 完了（ファイルの変更なし）"
