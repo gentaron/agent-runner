@@ -96,6 +96,7 @@ jobs:
           if [ "$(jq '.items | length' "$RUNNER_TEMP/items.json")" -eq 0 ]; then echo "no new items"; mkdir -p "$RESULT_DIR"; exit 0; fi
           PROMPT="$(python3 scout/plan.py prompt "$RUNNER_TEMP/items.json")" bash bin/run-opencode.sh
           cat "$RESULT_DIR/attempts.txt"
+          echo "--- answer"; head -c 3000 "$RESULT_DIR/answer.md" 2>/dev/null || true
 
       - name: Validate (code decides)
         run: |
