@@ -20,6 +20,7 @@ README = """# agent-log
 別の AI がこのリポジトリを理解するときに読むことを想定しています。各ファイルは次の形です。
 
 - 先頭の `---` で囲まれた部分は機械向けの要約です（date, repo, kind, source_url, files, model, run_url, pr_status）
+- 「変更したリポジトリ」はこの変更が入るリポジトリです
 - 「やったこと」「なぜ」「出典」は、選んだ時点の計画です
 - 「変更したファイル」「変更の中身」「差分」は実際の差分から機械的に書いたもので、正確です（差分は長いと途中で切ります）
 - 「OpenCode の報告」は作業したモデル本人の申告で、人や CI が確かめたものではありません
@@ -129,6 +130,10 @@ def main():
     out.append("---")
     out.append("")
     out.append("# %s" % one_line(title))
+    out.append("")
+    out.append("## 変更したリポジトリ")
+    out.append("")
+    out.append("- %s" % (env.get("REPO") or "-"))
     out.append("")
     out.append("## やったこと")
     out.append("")
