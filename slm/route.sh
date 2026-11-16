@@ -30,12 +30,15 @@ if [ -n "$direct" ]; then
 else
   # 2. 名前が書いていなければ、説明つきの一覧から小型モデルに選ばせる
   catalog_src="${ROUTER_CATALOG:-$here/../scout/repos.txt}"
-  repos=$(for n in "${names[@]}"; do
+  #    50個を一度に見せると外すので、説明との文字の重なりで上位8個に絞ってから渡す（重ならなければ全件）
+  mapfile -t cands < <(REQ="$REQ" python3 -I "$here/shortlist.py" "$catalog_src" 8)
+  [ "${#cands[@]}" -gt 0 ] || cands=("${names[@]}")
+  repos=$(for n in "${cands[@]}"; do
     line=$(grep -m1 -E "^${n//./\\.}: " "$catalog_src" 2>/dev/null | cut -d' ' -f2- | cut -c1-110)
     echo "- $n: ${line:-(no description)}"
   done)
   sys=$(awk -v r="$repos" '{ if ($0 == "__REPOS__") print r; else print }' "$here/router-prompt.txt")
-  schema=$(jq -nc --args '{type:"object",properties:{repo:{type:"string",enum:($ARGS.positional + ["none"])},task:{type:"string"}},required:["repo","task"]}' "${names[@]}")
+  schema=$(jq -nc --args '{type:"object",properties:{repo:{type:"string",enum:($ARGS.positional + ["none"])},task:{type:"string"}},required:["repo","task"]}' "${cands[@]}")
   body=$(jq -n --arg q "$REQ" --arg sys "$sys" --argjson s "$schema" \
     '{messages:[{role:"system",content:$sys},{role:"user",content:$q}],temperature:0,response_format:{type:"json_schema",json_schema:{name:"route",schema:$s}}}')
   route=$(curl -s -m 180 localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d "$body" \

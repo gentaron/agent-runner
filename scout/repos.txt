@@ -1,8 +1,8 @@
-agent-runner: the hub that routes and runs coding agents on GitHub Actions (workflows, small judge models, shell scripts)
-VAIZ: free video generation loop (plan, images, voice, video)
-infocollect: daily AI news collector, knowledge base and blog generator (PWA)
-IDEAZ: daily blog topic and prompt generator (PWA)
-Gentarog: daily auto blog posts
-genesisvault: content site and multi-agent writing pipeline with deterministic quality gates
-Mathematical-Physics-Lab-: positive geometry, exact symbolic mathematics and mathematical physics research code
-QAIZ: quantitative finance research, point-in-time data and market analytics (private)
+agent-runner: the hub that routes and runs coding agents on GitHub Actions (workflows, small judge models, shell scripts) / エージェントを動かすハブ、振り分け、夜間スカウト、ワークフロー
+VAIZ: free video generation loop (plan, images, voice, video) / 無料の動画生成ループ、台本、画像、音声、動画
+infocollect: daily AI news collector, knowledge base and blog generator (PWA) / 毎日のAIニュース収集、ナレッジベース、論文、ブログ生成
+IDEAZ: daily blog topic and prompt generator (PWA) / 毎日のブログのお題とプロンプト、書き方の型
+Gentarog: daily auto blog posts / 毎日の自動ブログ投稿、投稿時間
+genesisvault: content site and multi-agent writing pipeline with deterministic quality gates / 日記ブログのサイト、記事を書く複数エージェントのパイプライン、品質ゲート、審査、台帳
+Mathematical-Physics-Lab-: positive geometry, exact symbolic mathematics and mathematical physics research code / 数理物理の研究、正の幾何、記号計算、数式の検証
+QAIZ: quantitative finance research, point-in-time data and market analytics (private) / 金融の定量研究、相場、ファクター、市場分析
