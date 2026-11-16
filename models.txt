@@ -1,0 +1,5 @@
+# OpenCode の予備モデル（上から順に試す）。指定モデルが失敗したときに使う。
+# 無料モデルの名前は変わることがあるので、失敗が続いたら opencode models の一覧で見直す。
+opencode/big-pickle
+opencode/glm-5.3-flash-free
+opencode/deepseek-v4.1-flash-free

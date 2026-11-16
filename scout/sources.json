@@ -1,0 +1,7 @@
+{
+  "writer_rss": ["https://note.com/humble_bobcat51/rss"],
+  "hf_trending_models": "https://huggingface.co/api/models?sort=trendingScore&direction=-1&limit=12",
+  "hf_daily_papers": "https://huggingface.co/api/daily_papers?limit=12",
+  "github_new_hot": {"days": 7, "min_stars": 300, "limit": 12},
+  "hn_front_page": {"url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=40", "keywords": ["ai", "llm", "model", "agent", "inference", "gpu", "open source", "claude", "gpt", "gemini", "transformer", "rag", "mcp"], "limit": 8}
+}

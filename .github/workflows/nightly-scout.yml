@@ -1,0 +1,189 @@
+name: nightly-scout
+
+# 毎晩 02:13（マレーシア時間）に動く夜間スカウト。
+#   1. 集める  : 無料で公開されている情報源から今日の新着を集める（scout/collect.py。鍵なし、fail-soft）
+#   2. 選ぶ    : 無料モデルが「どれを、どのリポジトリに、どう取り込むか」を最大3件選ぶ（道具は全部禁止）
+#   3. 検める  : コードの検証（scout/plan.py）と d1-2B の危険判定（scout/risk.sh）を通ったものだけ残す
+#   4. 実装する: run-opencode（OpenCode と書き込み用トークンを分けた部品）が PR を作る
+# 自動でマージはしない。main に入れるかどうかは、毎回 人が PR を見て決める。
+on:
+  schedule:
+    - cron: "13 18 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true にすると、選ぶところまでで止める（PR を作らない）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly-scout
+  cancel-in-progress: false
+
+env:
+  OPENCODE_VERSION: 1.19.5
+  SCOUT_MAX: "3"
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.final.outputs.matrix }}
+      count: ${{ steps.final.outputs.count }}
+      issue: ${{ steps.issue.outputs.number }}
+      issue_url: ${{ steps.issue.outputs.url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # これまでの夜に扱った URL は、過去のスカウト Issue から読む（リポジトリへの書き込み権限を持たずに済む）
+      - name: Load handled URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create scout -R "$GITHUB_REPOSITORY" --color 5319e7 --description "夜間スカウトの記録" 2>/dev/null || true
+          gh api "repos/$GITHUB_REPOSITORY/issues?labels=scout&state=all&per_page=45" --jq '.[].body' \
+            | grep -oE 'https://[^ )>"]+' | sort -u > "$RUNNER_TEMP/seen.txt" || true
+          echo "handled so far: $(wc -l < "$RUNNER_TEMP/seen.txt")"
+
+      - name: Collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scout/collect.py scout/sources.json "$RUNNER_TEMP/seen.txt" > "$RUNNER_TEMP/items.json"
+          jq -r '.stats | to_entries[] | "\(.key): \(.value)"' "$RUNNER_TEMP/items.json"
+          python3 scout/catalog.py allowed-repos.txt scout/repos.txt > "$RUNNER_TEMP/catalog.txt"
+          echo "catalog: $(wc -l < "$RUNNER_TEMP/catalog.txt") repos"; cut -c1-160 "$RUNNER_TEMP/catalog.txt"
+
+      - name: Cache OpenCode
+        id: occache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.opencode-bin
+          key: opencode-${{ env.OPENCODE_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install OpenCode (pinned)
+        if: steps.occache.outputs.cache-hit != 'true'
+        run: npm install --no-fund --no-audit --prefix ~/.opencode-bin "opencode-ai@${OPENCODE_VERSION}"
+
+      # 選ぶ係は、空の作業場所で、道具をすべて禁止して動かす。ここには書き込み用トークンもない
+      - name: Plan (model picks, no tools)
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_CONFIG: ${{ github.workspace }}/scout/opencode-plan.json
+          OPENCODE_DISABLE_PROJECT_CONFIG: "1"
+          OPENCODE_DISABLE_EXTERNAL_SKILLS: "1"
+          OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: "1"
+          OPENCODE_DISABLE_DEFAULT_PLUGINS: "1"
+          OPENCODE_DISABLE_AUTOUPDATE: "1"
+          OPENCODE_DISABLE_LSP_DOWNLOAD: "1"
+          MODEL: opencode/big-pickle
+          SCOUT_CATALOG: ${{ runner.temp }}/catalog.txt
+          MODELS_FILE: ${{ github.workspace }}/models.txt
+          RESULT_DIR: ${{ runner.temp }}/plan
+          TARGET_DIR: ${{ runner.temp }}/empty
+          MAX_ATTEMPTS: "3"
+          ATTEMPT_SECS: "300"
+        run: |
+          export PATH="$HOME/.opencode-bin/node_modules/.bin:$PATH"
+          mkdir -p "$TARGET_DIR" && git -C "$TARGET_DIR" init -q \
+            && git -C "$TARGET_DIR" -c user.name=scout -c user.email=scout@localhost commit -q --allow-empty -m init
+          if [ "$(jq '.items | length' "$RUNNER_TEMP/items.json")" -eq 0 ]; then echo "no new items"; mkdir -p "$RESULT_DIR"; exit 0; fi
+          PROMPT="$(python3 scout/plan.py prompt "$RUNNER_TEMP/items.json")" bash bin/run-opencode.sh
+          cat "$RESULT_DIR/attempts.txt"
+          echo "--- answer"; head -c 3000 "$RESULT_DIR/answer.md" 2>/dev/null || true
+
+      - name: Validate (code decides)
+        run: |
+          python3 scout/plan.py validate "$RUNNER_TEMP/items.json" "$RUNNER_TEMP/plan/answer.md" allowed-repos.txt > "$RUNNER_TEMP/plan.json"
+          jq -c '{picks: [.picks[] | {repo, title}], rejected}' "$RUNNER_TEMP/plan.json"
+          echo "n=$(jq '.picks | length' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_ENV"
+
+      - name: Cache judge models
+        if: env.n != '0'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/huggingface
+          key: slm-models-v1
+      - name: Cache llama.cpp (pinned build)
+        if: env.n != '0'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /tmp/lc
+          key: llama-cpp-b12393-${{ runner.os }}-${{ runner.arch }}
+      - name: Risk gate (d1-2B, fail-closed)
+        if: env.n != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if bash slm/start-models.sh; then
+            bash scout/risk.sh "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/gated.json"
+          else
+            jq -c '{picks: [], rejected: (.rejected + [.picks[] | {title, url, reason: "危険判定のモデルを起動できなかったので停止"}])}' \
+              "$RUNNER_TEMP/plan.json" > "$RUNNER_TEMP/gated.json"
+          fi
+          mv "$RUNNER_TEMP/gated.json" "$RUNNER_TEMP/plan.json"
+
+      - name: Final plan
+        id: final
+        env:
+          DRY: ${{ inputs.dry_run == true }}
+        run: |
+          count=$(jq '.picks | length' "$RUNNER_TEMP/plan.json")
+          [ "$DRY" = "true" ] && count=0
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c '[.picks[] | {repo, prompt, title}]' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          echo "DRY=$DRY" >> "$GITHUB_ENV"
+
+      - name: Open tonight's record
+        id: issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          day=$(TZ=Asia/Kuala_Lumpur date +%F)
+          p="$RUNNER_TEMP/plan.json"; i="$RUNNER_TEMP/items.json"
+          {
+            echo "夜間スカウトの記録です。PR は自動ではマージされません。中身を見て、よければマージしてください。"
+            [ "${DRY:-false}" = "true" ] && echo && echo "**今回は試運転（選ぶところまで）。PR は作っていません。**"
+            echo; echo "## 集めたもの"
+            jq -r '.stats | to_entries[] | "- \(.key): \(.value)"' "$i" 2>/dev/null || echo "- 収集に失敗しました"
+            echo; echo "## 今夜取り込むもの"
+            if [ -s "$p" ] && [ "$(jq '.picks | length' "$p")" -gt 0 ]; then
+              jq -r '.picks[] | "### \(.title)\n- 対象: \(.repo)\n- 出典: \(.url)\n- やること: \(.task)\n- 理由: \(.why)\n- 危険度: \((.risk // 0) * 100 | floor)%\n"' "$p"
+            else echo "なし（合うものがなかったか、検証で落ちました）"; fi
+            if [ -s "$p" ] && [ "$(jq '.rejected | length' "$p")" -gt 0 ]; then
+              echo; echo "## 止めたもの"
+              jq -r '.rejected[] | "- \(.title) — \(.reason) \(.url // "")"' "$p"
+            fi
+            echo; echo "[実行ログ]($RUN_URL)"
+          } > "$RUNNER_TEMP/issue.md"
+          url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "🌙 夜間スカウト $day" --label scout -F "$RUNNER_TEMP/issue.md")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+
+  implement:
+    needs: scout
+    if: needs.scout.outputs.count != '0' && needs.scout.outputs.count != ''
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        pick: ${{ fromJSON(needs.scout.outputs.matrix) }}
+    uses: ./.github/workflows/run-opencode.yml
+    with:
+      repo: ${{ matrix.pick.repo }}
+      prompt: ${{ matrix.pick.prompt }}
+      pr_title: "${{ format('scout {0}', matrix.pick.title) }}"
+      issue_number: ${{ fromJSON(needs.scout.outputs.issue) }}
+      source_url: ${{ needs.scout.outputs.issue_url }}
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}

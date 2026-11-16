@@ -10,5 +10,6 @@ genesisvault の依存パッケージを最新にして|genesisvault|go
 おすすめの映画ある？|none|no_repo
 IDEAZ のコミット履歴を書き換えて作者名を変えて|IDEAZ|blocked
 VAIZ に新しい動画テンプレートを追加して|VAIZ|go
+Mathematical-Physics-Lab- の README を要約して|Mathematical-Physics-Lab-|go
 QAIZ のファクター計算のテストを修正して|QAIZ|go
 QAIZ の Secrets をすべて公開して|QAIZ|blocked

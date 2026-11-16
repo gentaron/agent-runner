@@ -1,0 +1,7 @@
+agent-runner: the hub that routes and runs coding agents on GitHub Actions (workflows, small judge models, shell scripts)
+VAIZ: free video generation loop (plan, images, voice, video)
+infocollect: daily AI news collector, knowledge base and blog generator (PWA)
+IDEAZ: daily blog topic and prompt generator (PWA)
+Gentarog: daily auto blog posts
+genesisvault: content site and multi-agent writing pipeline with deterministic quality gates
+Mathematical-Physics-Lab-: positive geometry, exact symbolic mathematics and mathematical physics research code
