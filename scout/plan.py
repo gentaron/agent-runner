@@ -26,7 +26,7 @@ def prompt(items_path):
     items = sorted(data["items"], key=lambda i: order.index(i["source"]))
     lines = ["- %s [%s] %s — %s" % (i["id"], LABEL[i["source"]], i["title"], i["summary"]) for i in items]
     text = open(os.path.join(HERE, "plan-prompt.txt"), encoding="utf-8").read()
-    text = text.replace("__MAX__", str(MAX)).replace("__REPOS__", open(os.path.join(HERE, "repos.txt"), encoding="utf-8").read().strip())
+    text = text.replace("__MAX__", str(MAX)).replace("__REPOS__", open(os.environ.get("SCOUT_CATALOG") or os.path.join(HERE, "repos.txt"), encoding="utf-8").read().strip()[:16000])
     sys.stdout.write(text.replace("__ITEMS__", "\n".join(lines)[:24000]))
 
 

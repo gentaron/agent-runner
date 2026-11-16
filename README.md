@@ -38,7 +38,8 @@ README の誤字を直して
 ## 夜間スカウト（毎晩 02:13 マレーシア時間）
 
 `nightly-scout` が毎晩、世界の新着（Hugging Face の論文と急上昇モデル、GitHub の新着人気リポジトリ、Hacker News、登録した書き手の RSS）を集め、
-許可リストのリポジトリに小さく取り込めるものを最大2件選んで、PR にする。
+許可リストのリポジトリ（公開リポジトリ50個）に小さく取り込めるものを最大3件選んで、PR にする。
+各リポジトリの説明は毎晩 `scout/catalog.py` が GitHub から作り直す（`scout/repos.txt` の手書きが優先）。
 
 - 集める: `scout/collect.py`（鍵なし。取れない情報源は飛ばす）。情報源は `scout/sources.json`
 - 選ぶ: 無料モデルが選ぶ。道具はすべて禁止、書き込み用トークンなし。優先順位は `scout/plan-prompt.txt`
