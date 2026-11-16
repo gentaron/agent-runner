@@ -11,6 +11,11 @@ import os
 import re
 import sys
 
+try:
+    from .adoption_gate import adoption_gate
+except ImportError:
+    from adoption_gate import adoption_gate
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX = int(os.environ.get("SCOUT_MAX", "2"))
 BLOCK = re.compile(
@@ -63,6 +68,16 @@ def validate(items_path, answer_path, allowed_path):
             reason = "同じリポジトリへの2件目"
         elif len(picks) >= MAX:
             reason = "件数の上限"
+        evidence = p.get("evidence")
+        if reason is None and isinstance(evidence, dict) and "baseline_scores" in evidence and "candidate_scores" in evidence:
+            try:
+                gate = adoption_gate(evidence["baseline_scores"], evidence["candidate_scores"],
+                                     min_samples=evidence.get("min_samples", 5),
+                                     min_gain=evidence.get("min_gain", 0.05))
+            except (TypeError, ValueError):
+                gate = {"adopt": False, "reason": "invalid evidence"}
+            if not gate["adopt"]:
+                reason = "採用ゲートで保留（%s）" % gate["reason"]
         if reason:
             rejected.append({"title": title, "reason": reason, "url": item["url"] if item else ""})
             continue
