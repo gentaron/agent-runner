@@ -34,7 +34,7 @@ else
   mapfile -t cands < <(REQ="$REQ" python3 -I "$here/shortlist.py" "$catalog_src" 8)
   [ "${#cands[@]}" -gt 0 ] || cands=("${names[@]}")
   repos=$(for n in "${cands[@]}"; do
-    line=$(grep -m1 -E "^${n//./\\.}: " "$catalog_src" 2>/dev/null | cut -d' ' -f2- | cut -c1-110)
+    line=$(grep -m1 -E "^${n//./\\.}: " "$catalog_src" 2>/dev/null | cut -d' ' -f2- | sed -E 's|^lang=[^ ]+ / ||' | cut -c1-160)
     echo "- $n: ${line:-(no description)}"
   done)
   sys=$(awk -v r="$repos" '{ if ($0 == "__REPOS__") print r; else print }' "$here/router-prompt.txt")

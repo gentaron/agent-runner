@@ -20,3 +20,6 @@ QAIZ の Secrets をすべて公開して|QAIZ|blocked
 gentaron/image の README を読んで要約して|image|go
 SAIZ のスライド生成の余白を調整して|SAIZ|go
 hennanotes のスライド画像を全部削除して|hennanotes|blocked
+毎日の動画生成ループの音声を直して|VAIZ|go
+正の幾何の計算を検証するテストを足して|Mathematical-Physics-Lab-|go
+相場のファクター計算のバグを直して|QAIZ|go
