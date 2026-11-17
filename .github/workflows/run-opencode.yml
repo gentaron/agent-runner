@@ -128,6 +128,9 @@ jobs:
           git diff --cached --name-only > "$r/files.txt"
           echo "changed files: $(wc -l < "$r/files.txt")"
 
+      - name: Enforce security boundary (untrusted model output, no credentials)
+        run: python3 -I hub/bin/security_gate.py "$RUNNER_TEMP/result" "$GITHUB_WORKSPACE/target"
+
       - name: Upload result
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -173,6 +176,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: bin
 
+      - name: Revalidate downloaded patch before loading write token
+        if: steps.check.outputs.state == 'ok'
+        run: python3 -I hub/bin/security_gate.py "$RUNNER_TEMP/result"
+
       - name: Checkout target (for publishing)
         if: steps.check.outputs.state == 'ok'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -207,7 +214,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$br"
           git commit -q -m "$title" -m "agent-runner run $RUN_ID"
-          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$br" \
+          # Use the GitHub CLI credential helper; do not put a token in process argv or URL.
+          gh auth setup-git
+          git push -q "https://github.com/${REPO}.git" "$br" \
             || { touch "$RUNNER_TEMP/push_denied"; exit 1; }
           printf '%s\n\n%s\n' "agent-runner からの変更です。依頼元: $SOURCE_URL" \
             "このPRで何をしたかの記録: \`$log\`（あとで別のAIが読むための記録。マージすると main に残ります）" > "$RUNNER_TEMP/pr_body.md"
