@@ -55,13 +55,13 @@ class IsolatedGatewayTest(unittest.TestCase):
         unix_thread.start()
         self.addCleanup(unix.server_close)
         self.addCleanup(unix.shutdown)
-        http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), bridge.BridgeHandler)
-        http.socket_path = sock
-        bridge_thread = threading.Thread(target=http.serve_forever, daemon=True)
+        server_http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), bridge.BridgeHandler)
+        server_http.socket_path = sock
+        bridge_thread = threading.Thread(target=server_http.serve_forever, daemon=True)
         bridge_thread.start()
-        self.addCleanup(http.server_close)
-        self.addCleanup(http.shutdown)
-        self.port = http.server_port
+        self.addCleanup(server_http.server_close)
+        self.addCleanup(server_http.shutdown)
+        self.port = server_http.server_port
         FakeHTTPS.calls.clear()
         patch = mock.patch.object(host.http.client, "HTTPSConnection", FakeHTTPS)
         patch.start()
