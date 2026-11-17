@@ -46,34 +46,38 @@ jobs:
       # 切り分け（仕様書 SEC-004 の 1）: 429 が「上流の利用制限」なのか「ゲートウェイの通信不具合」なのかを、
       # 同じ鍵・同じモデル・同じランナーで、直接とゲートウェイ経由の両方から1回ずつ叩いて比べる。
       # 出すのは HTTP ステータスとレート制限系ヘッダーだけ（鍵・本文は出さない）。
-      - name: Probe upstream quota (direct vs gateway, status only)
+      # 切り分け（SEC-004 の 1）: 同じ鍵・同じランナーで、直接とゲートウェイ経由の両方から各モデルを1回ずつ叩く。
+      # 直接でも 429 なら上流の利用制限（ゲートウェイの不具合ではない）。200 が返ったモデルで本番相当の編集を試す。
+      # 出すのは HTTP ステータスとレート制限系ヘッダーだけ（鍵・本文は出さない）。
+      - name: Probe upstream per model (direct vs gateway, status only)
+        id: probe
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           set -uo pipefail
-          body='{"model":"glm-5.3-flash-free","messages":[{"role":"user","content":"ping"}],"max_tokens":4,"stream":false}'
-          show() { grep -iE '^(HTTP/|retry-after|x-ratelimit|ratelimit)' "$1" | tr -d '\r' | sed 's/^/  /'; }
-          printf 'Authorization: Bearer %s\n' "$OPENCODE_API_KEY" > "$RUNNER_TEMP/auth.hdr"
-          chmod 600 "$RUNNER_TEMP/auth.hdr"
-          echo "direct:"
-          curl -sS -o /dev/null -D "$RUNNER_TEMP/direct.h" -H @"$RUNNER_TEMP/auth.hdr" \
-            -H 'Content-Type: application/json' --data "$body" https://opencode.ai/zen/v1/chat/completions || true
-          show "$RUNNER_TEMP/direct.h"
-          rm -f "$RUNNER_TEMP/auth.hdr"
           sock="$RUNNER_TEMP/probe-gw/zen.sock"; mkdir -p "$(dirname "$sock")"
           python3 hub/bin/secure_model_gateway.py --socket "$sock" > /dev/null 2>&1 &
           gw=$!
           for i in $(seq 1 50); do [ -S "$sock" ] && break; sleep 0.1; done
-          echo "via gateway:"
-          curl -sS -o /dev/null -D "$RUNNER_TEMP/gw.h" --unix-socket "$sock" \
-            -H 'Content-Type: application/json' --data "$body" http://localhost/zen/v1/chat/completions || true
-          show "$RUNNER_TEMP/gw.h"
+          printf 'Authorization: Bearer %s\n' "$OPENCODE_API_KEY" > "$RUNNER_TEMP/auth.hdr"; chmod 600 "$RUNNER_TEMP/auth.hdr"
+          pick=""
+          echo "### Upstream probe (direct / via gateway)" >> "$GITHUB_STEP_SUMMARY"
+          for m in big-pickle glm-5.3-flash-free deepseek-v4.1-flash-free nemotron-3.5-lightning-free; do
+            body="{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}],\"max_tokens\":4,\"stream\":false}"
+            d=$(curl -sS -o /dev/null -w '%{http_code}' -D "$RUNNER_TEMP/d.h" -H @"$RUNNER_TEMP/auth.hdr" \
+                -H 'Content-Type: application/json' --data "$body" https://opencode.ai/zen/v1/chat/completions || echo ERR)
+            g=$(curl -sS -o /dev/null -w '%{http_code}' --unix-socket "$sock" \
+                -H 'Content-Type: application/json' --data "$body" http://localhost/zen/v1/chat/completions || echo ERR)
+            ra=$(grep -i '^retry-after' "$RUNNER_TEMP/d.h" | tr -d '\r' | head -1)
+            echo "$m: direct=$d gateway=$g ${ra}"
+            echo "- $m: direct=$d / gateway=$g ${ra}" >> "$GITHUB_STEP_SUMMARY"
+            if [ -z "$pick" ] && [ "$g" = 200 ]; then pick="opencode/$m"; fi
+          done
+          rm -f "$RUNNER_TEMP/auth.hdr"
           kill "$gw" 2>/dev/null || true
-          {
-            echo "### Upstream probe"
-            echo "- direct: $(head -1 "$RUNNER_TEMP/direct.h" | tr -d '\r')"
-            echo "- via gateway: $(head -1 "$RUNNER_TEMP/gw.h" | tr -d '\r')"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "model=${pick:-opencode/glm-5.3-flash-free}" >> "$GITHUB_OUTPUT"
+          echo "- 編集テストに使うモデル: ${pick:-（200なし。既定で試す）}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run coding agent inside credentialless sandbox (same free model)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -81,7 +85,7 @@ jobs:
           TARGET_DIR: ${{ github.workspace }}/target
           RESULT_DIR: ${{ runner.temp }}/sandbox-smoke-result
           RUNNER_TEMP: ${{ runner.temp }}
-          MODEL: opencode/glm-5.3-flash-free
+          MODEL: ${{ steps.probe.outputs.model }}
           ISOLATED_SMOKE_MODE: '1'
           MODELS_FILE: ${{ github.workspace }}/hub/models.txt
           PROMPT: "README.md を読み、sandbox-smoke-proof.txt というファイルを1つ新規作成してください。その内容は ISOLATED_AGENT_OK の1行だけにしてください。他のファイルを変更せず、最後に簡潔に説明してください。"
