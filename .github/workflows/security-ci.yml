@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Daily at 01:30 Asia/Kuala_Lumpur, before the 02:13 scout.
+  # Keep expensive audit steps outside the OpenCode execution hot path.
+  schedule:
+    - cron: '30 17 * * *'
   workflow_dispatch:
 
 permissions:
