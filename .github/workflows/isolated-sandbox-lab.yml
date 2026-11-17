@@ -50,7 +50,7 @@ jobs:
           TARGET_DIR: ${{ github.workspace }}/target
           RESULT_DIR: ${{ runner.temp }}/sandbox-smoke-result
           RUNNER_TEMP: ${{ runner.temp }}
-          MODEL: opencode/big-pickle
+          MODEL: opencode/glm-5.3-flash-free
           ISOLATED_SMOKE_MODE: '1'
           MODELS_FILE: ${{ github.workspace }}/hub/models.txt
           PROMPT: "README.md を読み、sandbox-smoke-proof.txt というファイルを1つ新規作成してください。その内容は ISOLATED_AGENT_OK の1行だけにしてください。他のファイルを変更せず、最後に簡潔に説明してください。"
