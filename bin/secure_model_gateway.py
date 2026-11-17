@@ -26,6 +26,14 @@ FORWARD_HEADERS = frozenset({
     "x-stainless-lang", "x-stainless-package-version", "x-stainless-runtime",
     "x-stainless-runtime-version", "x-stainless-arch", "x-stainless-os",
     "x-stainless-retry-count", "x-client-request-id",
+    # OpenCode 1.19.5 sends these to the opencode (Zen) provider. They carry
+    # project/session identifiers, not credentials. Production (no gateway)
+    # sends them; dropping them was the only header-level difference between
+    # production and the isolated lab, and Zen may use them for free-tier
+    # session affinity / rate limiting (suspected cause of the lab's 429s).
+    "x-opencode-project", "x-opencode-session", "x-opencode-request",
+    "x-opencode-client", "x-opencode-session-id", "x-opencode-parent-session-id",
+    "x-session-affinity", "x-session-id", "x-parent-session-id",
 })
 REPLY_HEADERS = frozenset({
     "content-type", "content-encoding", "cache-control", "x-request-id",

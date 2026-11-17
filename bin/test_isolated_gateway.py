@@ -87,6 +87,23 @@ class IsolatedGatewayTest(unittest.TestCase):
                          "Bearer real-secret-never-passed-to-agent")
         self.assertNotIn("Cookie", FakeHTTPS.calls[0][3])
 
+    def test_forwards_opencode_session_headers_like_production(self):
+        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        con.request("POST", "/zen/v1/chat/completions", body=b"{}",
+                    headers={"x-opencode-session": "ses_1",
+                             "x-opencode-project": "prj_1",
+                             "x-opencode-request": "msg_1",
+                             "x-opencode-client": "cli",
+                             "x-api-key": "agent-supplied-must-drop"})
+        con.getresponse().read()
+        con.close()
+        sent = {k.lower(): v for k, v in FakeHTTPS.calls[0][3].items()}
+        for name in ("x-opencode-session", "x-opencode-project",
+                     "x-opencode-request", "x-opencode-client"):
+            self.assertIn(name, sent)
+        self.assertNotIn("x-api-key", sent)
+        self.assertEqual(sent["authorization"], "Bearer real-secret-never-passed-to-agent")
+
     def test_cannot_reach_arbitrary_paths_or_hosts(self):
         for path in ("/admin/secrets", "/zen/v1/../../admin",
                      "http://other.example/zen/v1/responses"):
