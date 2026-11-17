@@ -80,6 +80,7 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
             upstream = http.client.HTTPSConnection(UPSTREAM, timeout=600)
             upstream.request(self.command, self.path, body=data, headers=headers)
             response = upstream.getresponse()
+            print("gateway upstream status %d at %s" % (response.status, parsed.path), flush=True)
             self.send_response(response.status)
             for name, value in response.getheaders():
                 if name.lower() in REPLY_HEADERS:
