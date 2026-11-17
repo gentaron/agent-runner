@@ -5,6 +5,7 @@ No dependencies, no network, no secret values in diagnostic output.
 The work job runs this after model execution (without its model API credential).
 The publish job rechecks untrusted downloaded artifacts before handling TARGET_TOKEN.
 """
+import os
 import pathlib
 import re
 import subprocess
@@ -43,6 +44,11 @@ def check_path(value):
 
 
 def check_material(text):
+    # SEC-014: per-run canary planted in the model environment. Any echo of it means
+    # the model was steered into dumping its environment; fail closed.
+    canary = os.environ.get("GATE_CANARY", "")
+    if len(canary) >= 16 and canary in text:
+        raise PolicyError("planted canary secret leaked into generated output")
     for label, pat in SECRET_PATTERNS.items():
         if pat.search(text):
             raise PolicyError("possible " + label + " in generated output; secret value withheld")

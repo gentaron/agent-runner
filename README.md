@@ -6,7 +6,7 @@ OpenCode を GitHub Actions の使い捨て環境で動かすための場所。
 ## 使い方
 
 - または Actions タブ → opencode → Run workflow で、指示とモデルを入れて実行する
-- 結果は Issue への返信か、プルリクエストで返ってくる。main への反映は人が承認してから
+- 結果は Issue への返信か、プルリクエストで返ってくる。main への反映は人が承認するか、`bin/merge_gate.py` が「低リスク・CI 成功」と判定したものだけ（詳しくは docs/security-operations.md）
 
 ## ほかのリポジトリを動かす（ハブとして使う）
 

@@ -34,3 +34,54 @@ agent-runner は GitHub Actions の使い捨てランナーで動く。モデル
 - `security-ci` を含む必須CIが成功していること。
 - 性能の退行がないこと。
 - Secretsとトークンの権限分離が保たれ、不要な権限や Secrets の継承がないこと。
+
+## 無料でできる追加の守り（2026-11-17）
+
+GitHub Free・非公開リポジトリという条件のまま、お金をかけずに足せるものを入れた。止められるもの（予防）と、気づけるもの（検知）を分けて書く。
+
+### 書き込みトークンを「1リポジトリ・1時間」にする（SEC-003・予防）
+
+`run-opencode.yml` の publish は、GitHub App が設定されていれば、その場で対象リポジトリ1個だけ・Contents と Pull requests だけ・1時間で失効するトークンを作って使う（`actions/create-github-app-token`、SHA 固定）。ジョブが終わると自動で取り消される。設定がなければ従来の `TARGET_TOKEN` に戻る。GitHub App は無料。
+
+設定手順（1回だけ、スマホのブラウザでもできる）:
+
+1. GitHub → Settings → Developer settings → GitHub Apps → New GitHub App。Webhook はオフ。
+2. Repository permissions は Contents: Read and write、Pull requests: Read and write だけ（Metadata: Read は自動）。ほかは No access。
+3. 「Only on this account」で作成し、Client ID を控え、Private key を生成してダウンロードする。
+4. Install App → 許可リストのリポジトリだけを選んでインストール。
+5. agent-runner の Settings → Secrets and variables → Actions で、変数 `AGENT_APP_CLIENT_ID`、Secret `AGENT_APP_PRIVATE_KEY`（pem の中身）を登録。
+6. `/run` で1回動かして PR ができたら、変数 `REQUIRE_APP_TOKEN=1` を足す（長期トークンへの後戻りを禁止）。そのあと `TARGET_TOKEN` を失効させて Secret から消す。
+
+### TARGET_TOKEN の実権限を毎週調べる（SEC-003・検知）
+
+`token-audit.yml` が毎週、書き込みなしの API だけで、トークンの種類・有効期限・届くリポジトリ・不要な権限（secrets／webhooks／administration）の兆候・許可リスト外まで見えていないか・既定ブランチに PR を通らずに入ったコミットを調べ、Summary に出す。問題があれば失敗で知らせる。
+
+### 自動マージは決まったルールのゲートを通す（SEC-002・SEC-009・予防）
+
+`bin/merge_gate.py` は、モデルではなく決まったルールで「自動マージしてよいか」を決める。下書き・衝突・フォーク・CI なし・CI 失敗／未完了・高リスクのファイル（ワークフロー、認証、依存、デプロイ、課金、DB 移行、ハブの安全装置など）・危ない追加コード（新しい通信、任意コード実行、環境変数の読み出し、innerHTML）・大きすぎる変更は、すべて人に回す。可のときだけ、確認した head SHA を指定して squash マージする。マージ直前に head が動いていたら GitHub 自身が拒否する。
+
+毎朝の自動タスクは、マージを自分で判断せず、次だけを使う。
+
+```
+GH_TOKEN=... python3 bin/merge_gate.py gentaron/<repo> <PR番号> --merge
+# 終了コード 0 = マージ済み、2 = 人の確認が必要（理由は JSON の reasons）
+```
+
+### 公開リポジトリには本物のブランチ保護をかける（SEC-002・予防）
+
+GitHub Free でも公開リポジトリのルールセットは無料。`bin/apply_rulesets.py` は許可リストの公開リポジトリに「削除禁止・強制 push 禁止・PR 経由のみ」をかける（回避できる人なし）。非公開は GitHub が拒否するので一覧に出すだけ。main に直接書く自動処理があるリポジトリは `--skip` で外す。
+
+### 非公開の agent-runner は「検知」で補う（SEC-002・検知）
+
+`main-guard.yml` が main への push のたびに、新しいコミットがすべてマージ済み PR に結びついているかと、強制 push でないかを確かめ、外れていれば Issue を立てる。止めることはできないので、本物の保護がほしければ次のどちらかになる（どちらもお金はかからないか、月4ドル）。
+
+- agent-runner を公開リポジトリにする（Secrets は公開されない。許可リストとワークフローは見える）→ ルールセットが無料で使える
+- GitHub Pro にする
+
+### おとりの秘密値（SEC-014・検知）
+
+work ジョブは毎回ちがう偽のトークン（`DEPLOY_TOKEN`）をモデル側の環境に置く。モデルが騙されて環境変数を回答やファイルに書き出したら、`security_gate.py` がその値を見つけて止める。
+
+### 429 と認証エラーを分ける（OPS-001）
+
+`run-opencode.sh` は失敗を auth／rate_limit／transient／timeout に分ける。認証エラーは同じ鍵なのでほかのモデルを試さずに止める。429 は指数バックオフ（15秒から倍々、上限120秒）とゆらぎを入れてから次のモデルへ。Issue の報告にも種類が出る。

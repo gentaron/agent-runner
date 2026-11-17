@@ -28,8 +28,31 @@ echo failed > "$RESULT_DIR/status"
 # 試す順番：指定モデル → 予備（重複は除く）
 mapfile -t chain < <( { echo "$MODEL"; [ -n "${MODELS_FILE:-}" ] && grep -vE '^\s*(#|$)' "$MODELS_FILE"; } | awk '!seen[$0]++' | head -n "$MAX_ATTEMPTS")
 
-# 一時的なエラー（もう一度やれば通る可能性があるもの）
-transient='rate.?limit|429|too many requests|overloaded|503|502|504|timeout|timed out|ECONNRESET|ETIMEDOUT|socket hang up|fetch failed|temporarily|try again'
+# 失敗の種類（OPS-001）。種類ごとに「待つ／次へ／やめる」を決める。
+#   auth       : 鍵の誤り・権限なし。どのモデルでも同じ鍵なので、やり直さずに止める
+#   rate_limit : 429。指数バックオフ＋ゆらぎで待ってから次のモデルへ（同じ提供元の共通枠に当たりやすい）
+#   transient  : 5xx・通信切れ。少し待って次へ
+#   timeout    : 時間切れ。待たずに次へ
+auth_re='\b(401|403)\b|unauthori[sz]ed|invalid.?api.?key|api key.*(invalid|missing)|forbidden'
+rate_re='rate.?limit|\b429\b|too many requests|quota exceeded|free.?tier.?limit'
+transient_re='overloaded|\b50[234]\b|ECONNRESET|ETIMEDOUT|socket hang up|fetch failed|temporarily|try again|timed out'
+BACKOFF_BASE="${BACKOFF_BASE:-15}"
+BACKOFF_CAP="${BACKOFF_CAP:-120}"
+classify() {
+  local r="$1"
+  if printf '%s' "$r" | grep -qiE "$rate_re"; then echo rate_limit
+  elif printf '%s' "$r" | grep -qiE "$auth_re"; then echo auth
+  elif printf '%s' "$r" | grep -q '時間切れ'; then echo timeout
+  elif printf '%s' "$r" | grep -qiE "$transient_re"; then echo transient
+  else echo other
+  fi
+}
+backoff_secs() {  # n回目の待ち時間: base*2^(n-1) + 0〜base-1 のゆらぎ、上限 cap
+  local n="$1" d
+  d=$(( BACKOFF_BASE * (1 << (n - 1)) + RANDOM % BACKOFF_BASE ))
+  [ "$d" -gt "$BACKOFF_CAP" ] && d="$BACKOFF_CAP"
+  echo "$d"
+}
 
 extract_answer() {
   # --format json の出力から、アシスタントの文章だけを取り出す
@@ -84,10 +107,16 @@ for m in "${chain[@]}"; do
     exit 0
   fi
 
-  echo "$n | $m | 失敗 | ${secs}s | ${reason:0:300}" >> "$RESULT_DIR/attempts.txt"
-  echo "::warning::OpenCode attempt $n with $m failed: ${reason:0:200}"
-  # 一時的なエラーなら少し待つ（次のモデルでも同じ混雑に当たりやすいので）
-  if printf '%s' "$reason" | grep -qiE "$transient"; then sleep $((n * 10)); fi
+  kind=$(classify "$reason")
+  echo "$kind" > "$RESULT_DIR/failure_kind"
+  echo "$n | $m | 失敗($kind) | ${secs}s | ${reason:0:300}" >> "$RESULT_DIR/attempts.txt"
+  echo "::warning::OpenCode attempt $n with $m failed ($kind): ${reason:0:200}"
+  [ "$n" -ge "${#chain[@]}" ] && break
+  case "$kind" in
+    auth) echo "::error::認証エラーのため、ほかのモデルでのやり直しをやめます（同じ鍵では通らない）"; break ;;
+    rate_limit) w=$(backoff_secs "$n"); echo "429: ${w}秒待ってから次へ"; sleep "$w" ;;
+    transient) sleep $(( 5 + RANDOM % 10 )) ;;
+  esac
 done
 
 # 全部だめだったときは、書きかけの変更を残さない

@@ -40,6 +40,10 @@ on:
         required: true
       TARGET_TOKEN:
         required: true
+      # 任意（SEC-003）。GitHub App の秘密鍵。リポジトリ変数 AGENT_APP_CLIENT_ID と一緒に設定すると、
+      # publish は TARGET_TOKEN の代わりに「対象リポジトリ1個だけ・1時間で切れる」トークンを毎回作って使う。
+      AGENT_APP_PRIVATE_KEY:
+        required: false
 
 env:
   OPENCODE_VERSION: 1.19.5
@@ -94,9 +98,19 @@ jobs:
         if: steps.occache.outputs.cache-hit != 'true'
         run: npm install --no-fund --no-audit --prefix ~/.opencode-bin "opencode-ai@${OPENCODE_VERSION}"
 
+      # おとり（SEC-014）: 毎回ちがう偽の秘密値をモデル側の環境に置く。
+      # 依頼文やリポジトリの中身に騙されて環境変数を出力やファイルに書き出したら、ゲートで止まる
+      - name: Plant canary secret
+        id: canary
+        run: |
+          v="dpl_$(openssl rand -hex 20)"
+          echo "::add-mask::$v"
+          echo "value=$v" >> "$GITHUB_OUTPUT"
+
       - name: Run OpenCode (with retries and fallback models)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          DEPLOY_TOKEN: ${{ steps.canary.outputs.value }}
           OPENCODE_CONFIG: ${{ github.workspace }}/hub/opencode.json
           # 対象リポジトリ側の設定・プラグイン・スキルは読まない（中身に仕掛けがあっても効かせない）
           OPENCODE_DISABLE_PROJECT_CONFIG: "1"
@@ -129,6 +143,8 @@ jobs:
           echo "changed files: $(wc -l < "$r/files.txt")"
 
       - name: Enforce security boundary (untrusted model output, no credentials)
+        env:
+          GATE_CANARY: ${{ steps.canary.outputs.value }}
         run: python3 -I hub/bin/security_gate.py "$RUNNER_TEMP/result" "$GITHUB_WORKSPACE/target"
 
       # Raw JSONL/stderr may contain prompts or credentials: keep on ephemeral worker.
@@ -145,6 +161,7 @@ jobs:
             ${{ runner.temp }}/result/model
             ${{ runner.temp }}/result/answer.md
             ${{ runner.temp }}/result/attempts.txt
+            ${{ runner.temp }}/result/failure_kind
           retention-days: 3
           if-no-files-found: error
 
@@ -188,12 +205,42 @@ jobs:
         if: steps.check.outputs.state == 'ok'
         run: python3 -I hub/bin/security_gate.py "$RUNNER_TEMP/result"
 
+      # SEC-003: GitHub App（無料）があれば、対象リポジトリ1個・Contents と Pull requests だけ・1時間で失効する
+      # トークンをその場で作る。ジョブが終わると自動で取り消される。無ければ従来の TARGET_TOKEN を使う。
+      - name: Target repository name
+        id: tgt
+        if: steps.check.outputs.state == 'ok'
+        env:
+          REPO: ${{ inputs.repo }}
+        run: |
+          [[ "$REPO" =~ ^gentaron/([A-Za-z0-9._-]+)$ ]] || { echo "bad repo"; exit 1; }
+          echo "name=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Mint short-lived single-repo token (GitHub App)
+        id: app
+        if: steps.check.outputs.state == 'ok' && vars.AGENT_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          owner: gentaron
+          repositories: ${{ steps.tgt.outputs.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # App に移ったら、リポジトリ変数 REQUIRE_APP_TOKEN=1 にして長期トークンへの後戻りを禁止する
+      - name: Refuse long-lived token fallback when App is required
+        if: steps.check.outputs.state == 'ok' && vars.REQUIRE_APP_TOKEN == '1' && steps.app.outputs.token == ''
+        run: |
+          echo "::error::REQUIRE_APP_TOKEN=1 なのに App トークンを作れませんでした。TARGET_TOKEN には戻しません"
+          exit 1
+
       - name: Checkout target (for publishing)
         if: steps.check.outputs.state == 'ok'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ inputs.repo }}
-          token: ${{ secrets.TARGET_TOKEN }}
+          token: ${{ steps.app.outputs.token || secrets.TARGET_TOKEN }}
           path: target
           fetch-depth: 1
           persist-credentials: false
@@ -207,7 +254,7 @@ jobs:
         if: steps.check.outputs.state == 'ok'
         working-directory: target
         env:
-          GH_TOKEN: ${{ secrets.TARGET_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.TARGET_TOKEN }}
           REPO: ${{ inputs.repo }}
           SOURCE_URL: ${{ inputs.source_url }}
           RUN_ID: ${{ github.run_id }}
@@ -249,7 +296,12 @@ jobs:
           model=$(cat "$r/model" 2>/dev/null || echo "-")
           if [ -s "$RUNNER_TEMP/pr.txt" ]; then result="✅ PR を作りました: $(cat "$RUNNER_TEMP/pr.txt") ／ 記録: \`$(cat "$RUNNER_TEMP/log_path" 2>/dev/null)\`"
           elif [ "$WORK" != "success" ]; then result="❌ 作業の準備で失敗しました（対象の確認か取得でつまずいた可能性）"
-          elif [ "$STATE" = "failed" ]; then result="❌ OpenCode が全部の試行で失敗しました。何も変更していません"
+          elif [ "$STATE" = "failed" ]; then
+            case "$(cat "$r/failure_kind" 2>/dev/null)" in
+              rate_limit) result="❌ モデル提供元の利用制限（429）で全部の試行が失敗しました。何も変更していません。時間をおいて再実行してください（すぐの連打は逆効果です）" ;;
+              auth) result="❌ モデルの認証エラーで止めました（OPENCODE_API_KEY を確認）。何も変更していません" ;;
+              *) result="❌ OpenCode が全部の試行で失敗しました。何も変更していません" ;;
+            esac
           elif [ "$STATE" = "none" ]; then result="✅ 完了（ファイルの変更なし）"
           elif [ -f "$RUNNER_TEMP/push_denied" ]; then result="❌ 作業はできましたが、対象リポジトリに書き込めませんでした。TARGET_TOKEN の対象リポジトリと権限（Contents と Pull requests を Read and write）を直してから、実行ログの画面で Re-run failed jobs を押すと、同じ変更で PR を作り直せます（7日以内）"
           elif [ "$STATE" = "blocked" ]; then result="⚠️ .github 以下を変える変更だったので、PR は作りませんでした（成果物で中身を確認できます）"
