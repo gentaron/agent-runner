@@ -55,10 +55,13 @@ def artifact_gate(result):
     patch_path = result / "changes.patch"
     # An answer without a file change is still untrusted data later sent to GitHub.
     answer = result / "answer.md"
-    if answer.is_file():
-        if answer.stat().st_size > 200_000:
-            raise PolicyError("excessively large model answer")
-        check_material(answer.read_text(encoding="utf-8", errors="replace"))
+    for filename in ("answer.md", "attempts.txt", "model", "status"):
+        generated = result / filename
+        if not generated.is_file():
+            continue
+        if generated.stat().st_size > 200_000:
+            raise PolicyError("excessively large generated output")
+        check_material(generated.read_text(encoding="utf-8", errors="replace"))
     if not files_path.is_file() or not patch_path.is_file():
         raise PolicyError("missing patch metadata")
     if patch_path.stat().st_size > MAX_PATCH_BYTES:
@@ -72,6 +75,27 @@ def artifact_gate(result):
         check_path(path)
     raw = patch_path.read_text(encoding="utf-8", errors="replace")
     check_material(raw)
+    # Never trust files.txt supplied by an untrusted worker: derive the actual
+    # changed paths independently from Git's patch parser, on the publish runner.
+    if raw.strip():
+        parsed = subprocess.run(["git", "apply", "--numstat"],
+                                input=patch_path.read_bytes(),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if parsed.returncode:
+            raise PolicyError("unparseable or malformed submitted patch")
+        patched = []
+        for line in parsed.stdout.decode("utf-8", errors="strict").splitlines():
+            cols = line.split("\t", 2)
+            if len(cols) != 3:
+                raise PolicyError("ambiguous patched file name")
+            check_path(cols[2])
+            patched.append(cols[2])
+        if sorted(patched) != sorted(paths):
+            raise PolicyError("actual patch paths do not match declared paths")
+        for line in raw.splitlines():
+            if line.startswith(("new file mode ", "old mode ", "new mode ", "deleted file mode ")):
+                if line.rsplit(" ", 1)[-1] not in ("100644", "100755"):
+                    raise PolicyError("special file mode in patch")
     # Keep PWA icons, media, and other legitimate binary development working.
     # Reject native binaries/archives that a reviewer cannot audit as source.
     for section in re.split(r"(?=^diff --git )", raw, flags=re.M):
