@@ -1,0 +1,65 @@
+name: Isolated OpenCode sandbox laboratory
+on:
+  push:
+    branches: [security/credentialless-sandbox-lab-20261117]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bridge-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s bin -p 'test_isolated_gateway.py' -v
+      - run: bash -n bin/run-isolated-opencode.sh
+
+  live-sandbox-smoke:
+    if: github.actor == 'gentaron'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: hub
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: target
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.opencode-bin
+          key: opencode-1.19.5-${{ runner.os }}-${{ runner.arch }}
+      - name: Install same pinned model client as production
+        run: npm install --no-fund --no-audit --prefix ~/.opencode-bin opencode-ai@1.19.5
+      - name: Run coding agent inside credentialless sandbox (same free model)
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          TARGET_DIR: ${{ github.workspace }}/target
+          RESULT_DIR: ${{ runner.temp }}/sandbox-smoke-result
+          RUNNER_TEMP: ${{ runner.temp }}
+          MODEL: opencode/big-pickle
+          MODELS_FILE: ${{ github.workspace }}/hub/models.txt
+          PROMPT: "README.md を読み、sandbox-smoke-proof.txt というファイルを1つ新規作成してください。その内容は ISOLATED_AGENT_OK の1行だけにしてください。他のファイルを変更せず、最後に簡潔に説明してください。"
+        run: |
+          set -euo pipefail
+          mkdir -p "$RESULT_DIR"
+          start=$(date +%s)
+          bash hub/bin/run-isolated-opencode.sh
+          elapsed=$(( $(date +%s) - start ))
+          echo "Sandbox model+startup wall-clock: $elapsed s" >> "$GITHUB_STEP_SUMMARY"
+          test "$(cat "$RESULT_DIR/status")" = ok
+          grep -qx ISOLATED_AGENT_OK target/sandbox-smoke-proof.txt
+          git -C target add -A
+          git -C target diff --cached --binary --no-renames > "$RESULT_DIR/changes.patch"
+          git -C target diff --cached --name-only --no-renames > "$RESULT_DIR/files.txt"
+          python3 -I hub/bin/security_gate.py "$RESULT_DIR" target
+          echo "Credentialless edit and patch gate: PASS" >> "$GITHUB_STEP_SUMMARY"
