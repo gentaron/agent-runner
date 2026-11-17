@@ -12,12 +12,11 @@ name: dispatch
 # 対象は allowed-repos.txt に書いたリポジトリだけ。
 # 実際の作業は run-opencode（OpenCode と書き込み用トークンを別ジョブに分けた部品）が行う。
 on:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] guarded below by immutable owner ID and Issue-only event
     types: [created]
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: dispatch
@@ -25,7 +24,10 @@ concurrency:
 
 jobs:
   parse:
-    if: github.event.comment.user.login == 'gentaron' && startsWith(github.event.comment.body, '/run ')
+    permissions:
+      contents: read
+      issues: write
+    if: github.event.issue.pull_request == null && github.event.comment.user.id == 68892208 && startsWith(github.event.comment.body, '/run ')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -70,6 +72,9 @@ jobs:
           gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" -b "依頼を読み取れませんでした: $(cat "$RUNNER_TEMP/err.txt" 2>/dev/null || echo '不明なエラー')"
 
   run:
+    permissions:
+      contents: read
+      issues: write
     needs: parse
     uses: ./.github/workflows/run-opencode.yml
     with:

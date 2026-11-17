@@ -1,0 +1,68 @@
+name: Security CI (outside the model execution path)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy-and-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Enforce control-plane policy
+        run: python3 -I bin/security_policy.py
+      - name: Shell syntax
+        run: |
+          set -euo pipefail
+          for file in bin/*.sh slm/*.sh scout/*.sh; do
+            [ -e "$file" ] || continue
+            bash -n "$file"
+          done
+      - name: Verify sandbox boundary
+        run: python3 -m unittest discover -s bin -p 'test_*.py' -v
+      - name: Verify scout and adoption gates
+        run: python3 -m unittest discover -s scout -p 'test_*.py' -v
+      - name: Verify routing format guard
+        run: python3 -m unittest discover -s slm -p 'test_*.py' -v
+
+  secret-history-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.25.4'
+          cache: false
+      - name: Install versioned secret scanner
+        run: go install github.com/zricethezav/gitleaks/v8@v8.29.0
+      - name: Scan full Git history, redact all discovered secrets
+        run: |
+          "$(go env GOPATH)/bin/gitleaks" git . --log-opts="--all" --redact=100 --no-banner
+
+  workflow-threat-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install versioned Actions threat scanner
+        run: python3 -m pip install --disable-pip-version-check --no-input zizmor==1.32.0
+      - name: Fail on high severity workflow findings
+        run: zizmor . --min-severity high
