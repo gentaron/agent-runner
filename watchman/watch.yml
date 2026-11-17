@@ -1,0 +1,56 @@
+name: watch agent-runner
+
+# このファイルは見張り用リポジトリ（gentaron/agent-watch）の .github/workflows/ に置く。
+# agent-runner の中には置かない（中を書き換えられても止まらないようにするため）。
+on:
+  schedule:
+    - cron: '7 * * * *'   # 毎時（公開リポジトリなら Actions は無料・無制限）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Watch main of agent-runner (read-only token)
+        id: w
+        env:
+          WATCH_TOKEN: ${{ secrets.WATCH_TOKEN }}
+        run: |
+          set +e
+          python3 -I watch.py gentaron/agent-runner --hours 3 > "$RUNNER_TEMP/out.txt"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/out.txt"
+      - name: Alert by Issue (no duplicates)
+        if: steps.w.outputs.code != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          key=$(sha256sum "$RUNNER_TEMP/out.txt" | cut -c1-12)
+          if gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=alert&per_page=50" --jq '.[].title' | grep -q "$key"; then
+            echo "同じ内容の警告はすでに出ています"; exit 0
+          fi
+          {
+            echo "agent-runner の main に、PR を通らない変更か強制 push の疑いがあります。"
+            echo
+            cat "$RUNNER_TEMP/out.txt"
+            echo
+            echo "心当たりがなければ、TARGET_TOKEN／GitHub App の鍵を止めて、この変更の中身を確かめてください。"
+          } > "$RUNNER_TEMP/body.md"
+          gh label create alert --color B60205 -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh issue create -R "$GITHUB_REPOSITORY" --label alert \
+            --title "⚠️ agent-runner の main に異常 [$key]" --body-file "$RUNNER_TEMP/body.md"
+          exit 1

@@ -7,6 +7,12 @@ GitHub Free の非公開リポジトリではブランチ保護が使えない�
 
   merge_gate.py gentaron/VAIZ 12            # 判定だけ（JSON を出す。可なら終了コード 0、不可なら 2）
   merge_gate.py gentaron/VAIZ 12 --merge    # 可のときだけ、その SHA で squash マージして結果を確かめる
+  merge_gate.py --sweep allowed-repos.txt --merge   # agent/run-* の開いたPRを全部見て、可のものだけマージ
+
+二人目の目（ChatGPT など別のモデル）の OK も条件にする。OK は PR へのコメント
+「/approve <head SHA の先頭7文字以上>」で出す。コードが1行でも変わると SHA が変わるので、
+見ていない変更に OK が流用されることはない。「/hold」が同じ SHA に付いていたら止める。
+司令塔（gentaron/agent-runner）は、どんな条件でも自動ではマージしない（人が押す）。
 
 必要なもの: 環境変数 GH_TOKEN（判定だけなら読み取り権限で足りる）。依存なし。
 判定の考え方:
@@ -68,6 +74,30 @@ RISKY_ADDED = [
 LOW_RISK_GLOBS = ["*.md", "docs/*", "agent-log/*", "*.txt", "*.rst", "*.png", "*.jpg", "*.jpeg",
                   "*.webp", "*.svg", "*.gif", "*.ico"]
 OK_CONCLUSIONS = {"success", "neutral", "skipped"}
+HUB_REPO = "gentaron/agent-runner"
+OWNER_ID = 68892208  # gentaron。ChatGPT の GitHub 連携もこのアカウントとして書き込む
+AGENT_BRANCH_PREFIX = "agent/run-"
+APPROVE = re.compile(r"^\s*/approve\s+([0-9a-f]{7,40})\b", re.I | re.M)
+HOLD = re.compile(r"^\s*/hold\b", re.I | re.M)
+
+
+def review_ok(comments, head_sha):
+    """comments: issue comments [{'user':{'id'},'body','created_at'}]（古い順）"""
+    approved, held = False, False
+    for c in comments:
+        if (c.get("user") or {}).get("id") != OWNER_ID:
+            continue  # 他人のコメントは数えない
+        body = c.get("body") or ""
+        m = APPROVE.search(body)
+        if m and head_sha.startswith(m.group(1).lower()):
+            approved, held = True, False
+        elif HOLD.search(body):
+            held = True
+    if held:
+        return False, ["二人目のレビューが /hold を付けた"]
+    if not approved:
+        return False, [f"二人目のレビューの OK がまだない（必要: /approve {head_sha[:7]}）"]
+    return True, []
 
 
 def _match(path, globs):
@@ -132,8 +162,10 @@ def checks_ok(check_runs, statuses):
     return not reasons, reasons
 
 
-def decide(pr, files, check_runs, statuses):
+def decide(pr, files, check_runs, statuses, comments=None, require_review=True):
     reasons = []
+    if pr["base"]["repo"]["full_name"].lower() == HUB_REPO:
+        reasons.append("司令塔（agent-runner）は人がマージする")
     if pr.get("state") != "open":
         reasons.append("PRが open ではない")
     if pr.get("draft"):
@@ -148,6 +180,8 @@ def decide(pr, files, check_runs, statuses):
     reasons += why
     risk, why = classify(files)
     reasons += why
+    if require_review:
+        reasons += review_ok(comments or [], pr["head"]["sha"])[1]
     return {
         "repo": pr["base"]["repo"]["full_name"],
         "pr": pr["number"],
@@ -202,7 +236,8 @@ def fetch(repo, number):
     runs = _get_all(f"/repos/{repo}/commits/{sha}/check-runs", "check_runs")
     code, combined = _req("GET", f"/repos/{repo}/commits/{sha}/status")
     statuses = combined.get("statuses", []) if code == 200 else []
-    return pr, files, runs, statuses
+    comments = _get_all(f"/repos/{repo}/issues/{number}/comments")
+    return pr, files, runs, statuses, comments
 
 
 def merge(repo, number, sha):
@@ -220,20 +255,68 @@ def merge(repo, number, sha):
     return True, f"merged {merged_sha}（{base} の先頭: {head}）"
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("repo")
-    ap.add_argument("number", type=int)
-    ap.add_argument("--merge", action="store_true")
-    a = ap.parse_args()
-    if not re.fullmatch(r"gentaron/[A-Za-z0-9._-]+", a.repo):
-        raise SystemExit("bad repo")
-    result = decide(*fetch(a.repo, a.number))
-    if a.merge and result["auto_merge_allowed"]:
-        ok, msg = merge(a.repo, a.number, result["head_sha"])
+def judge(repo, number, do_merge):
+    result = decide(*fetch(repo, number))
+    if do_merge and result["auto_merge_allowed"]:
+        ok, msg = merge(repo, number, result["head_sha"])
         result["merged"], result["merge_result"] = ok, msg
         if not ok:
             result["auto_merge_allowed"] = False
+    return result
+
+
+def sweep(allowed_file, do_merge):
+    repos = [l.strip() for l in open(allowed_file) if l.strip() and not l.startswith("#")]
+    results = []
+    for repo in repos:
+        if repo.lower() == HUB_REPO or not re.fullmatch(r"gentaron/[A-Za-z0-9._-]+", repo):
+            continue
+        code, pulls = _req("GET", f"/repos/{repo}/pulls?state=open&per_page=50")
+        if code != 200:
+            results.append({"repo": repo, "error": f"PR一覧を取得できない: {code}"})
+            continue
+        for p in pulls:
+            if not p["head"]["ref"].startswith(AGENT_BRANCH_PREFIX):
+                continue  # agent-runner が作ったPRだけ扱う（Dependabot や人のPRは触らない）
+            try:
+                results.append(judge(repo, p["number"], do_merge))
+            except SystemExit as e:
+                results.append({"repo": repo, "pr": p["number"], "error": str(e)})
+    return results
+
+
+def summary(results):
+    lines = ["## 自動マージの判定", ""]
+    merged = [r for r in results if r.get("merged")]
+    waiting = [r for r in results if not r.get("merged")]
+    lines.append(f"マージした: {len(merged)} 件 ／ 見送り: {len(waiting)} 件")
+    for r in merged:
+        lines.append(f"- ✅ {r['repo']}#{r['pr']} {r.get('merge_result', '')}")
+    for r in waiting:
+        why = r.get("error") or "; ".join(r.get("reasons", [])[:4])
+        lines.append(f"- ⏸ {r['repo']}#{r.get('pr', '-')}: {why}")
+    return "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("repo", nargs="?")
+    ap.add_argument("number", nargs="?", type=int)
+    ap.add_argument("--merge", action="store_true")
+    ap.add_argument("--sweep", metavar="ALLOWED_FILE")
+    a = ap.parse_args()
+    if a.sweep:
+        results = sweep(a.sweep, a.merge)
+        text = summary(results)
+        print(text)
+        out = os.environ.get("GITHUB_STEP_SUMMARY")
+        if out:
+            with open(out, "a") as f:
+                f.write(text + "\n")
+        sys.exit(1 if any(r.get("error") for r in results) else 0)
+    if not a.repo or a.number is None or not re.fullmatch(r"gentaron/[A-Za-z0-9._-]+", a.repo):
+        raise SystemExit("usage: merge_gate.py gentaron/<repo> <PR> [--merge] | --sweep FILE [--merge]")
+    result = judge(a.repo, a.number, a.merge)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     sys.exit(0 if result["auto_merge_allowed"] else 2)
 

@@ -1,0 +1,76 @@
+name: auto-merge
+
+# 専門リポジトリの agent/run-* の PR を、決まったルールで自動マージする。
+# 条件（全部そろったときだけ）: CI が1件以上あって全部成功／危ないファイルや危ない追加コードがない／
+# 大きすぎない／二人目のレビュー（ChatGPT など）が今の head SHA に「/approve <SHA>」を書いている／「/hold」がない。
+# マージは確認した SHA を指定するので、その後にコードが動いていたら GitHub 自身が拒否する。
+# 司令塔（agent-runner）の PR は対象外。人が押す。
+on:
+  schedule:
+    - cron: '23 */3 * * *'   # 3時間ごと（無料枠の分数を食いすぎないように）
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '判定だけしてマージしない'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            bin
+            allowed-repos.txt
+          sparse-checkout-cone-mode: false
+
+      # トークンの範囲は許可リストのリポジトリだけ（司令塔は除く）。インストール先の全部にはしない
+      - name: Target list (allowlist minus hub)
+        id: list
+        run: |
+          names=$(grep -E '^gentaron/[A-Za-z0-9._-]+$' allowed-repos.txt | grep -vx 'gentaron/agent-runner' \
+            | sed 's#^gentaron/##' | paste -sd, -)
+          echo "names=$names" >> "$GITHUB_OUTPUT"
+
+      # GitHub App があれば、このジョブの間だけ有効なトークンを作る（ジョブ終了で取り消し）
+      - name: Mint short-lived token (GitHub App)
+        id: app
+        if: vars.AGENT_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          owner: gentaron
+          repositories: ${{ steps.list.outputs.names }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+
+      - name: Refuse long-lived token fallback when App is required
+        if: vars.REQUIRE_APP_TOKEN == '1' && steps.app.outputs.token == ''
+        run: |
+          echo "::error::REQUIRE_APP_TOKEN=1 なのに App トークンを作れませんでした"
+          exit 1
+
+      - name: Judge and merge (deterministic gate)
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.TARGET_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 -I bin/merge_gate.py --sweep allowed-repos.txt
+          else
+            python3 -I bin/merge_gate.py --sweep allowed-repos.txt --merge
+          fi
