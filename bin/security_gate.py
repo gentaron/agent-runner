@@ -132,7 +132,7 @@ def worktree_gate(target, result, paths):
         if mode not in (b"100644", b"100755"):
             raise PolicyError("symlink/submodule/special file change")
     # Detect any changes added after artifact generation.
-    current = git("-C", str(target), "diff", "--cached", "--binary")
+    current = git("-C", str(target), "diff", "--cached", "--binary", "--no-renames")
     if current != (result / "changes.patch").read_bytes():
         raise PolicyError("staged diff differs from submitted patch")
 
