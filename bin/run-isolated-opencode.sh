@@ -3,9 +3,17 @@
 set -euo pipefail
 : "$OPENCODE_API_KEY" "$TARGET_DIR" "$RESULT_DIR" "$MODEL" "$MODELS_FILE"
 : "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+MAX_ATTEMPTS=3
+ATTEMPT_SECS=480
+if [ -n "$ISOLATED_SMOKE_MODE" ]; then
+  MAX_ATTEMPTS=1
+  ATTEMPT_SECS=90
+fi
 
 image="node:22-bookworm"
+echo "Preparing sandbox container image (cached if available)"
 docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image" >/dev/null
+echo "Sandbox image prepared"
 mkdir -p "$RESULT_DIR" "$RUNNER_TEMP/zen-isolation/gateway" "$RUNNER_TEMP/zen-isolation/home"
 chmod 700 "$RUNNER_TEMP/zen-isolation/home"
 chmod 755 "$RUNNER_TEMP/zen-isolation" "$RUNNER_TEMP/zen-isolation/gateway"
@@ -61,8 +69,8 @@ docker run --rm --init \
   --env MODELS_FILE=/work/hub/models.txt \
   --env RESULT_DIR=/work/result \
   --env TARGET_DIR=/work/target \
-  --env MAX_ATTEMPTS=3 \
-  --env ATTEMPT_SECS=480 \
+  --env MAX_ATTEMPTS="$MAX_ATTEMPTS" \
+  --env ATTEMPT_SECS="$ATTEMPT_SECS" \
   "$image" bash -c '
     set -euo pipefail
     if [ -e /var/run/docker.sock ] || [ -e /run/docker.sock ]; then
