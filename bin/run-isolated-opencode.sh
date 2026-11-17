@@ -5,7 +5,7 @@ set -euo pipefail
 : "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
 MAX_ATTEMPTS=3
 ATTEMPT_SECS=480
-if [ -n "$ISOLATED_SMOKE_MODE" ]; then
+if [ "${ISOLATED_SMOKE_MODE:-}" = "1" ]; then
   MAX_ATTEMPTS=1
   ATTEMPT_SECS=90
 fi
