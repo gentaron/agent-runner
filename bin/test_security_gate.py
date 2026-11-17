@@ -58,12 +58,42 @@ class SecurityGateTest(unittest.TestCase):
             with self.assertRaisesRegex(PolicyError, "possible GitHub token"):
                 artifact_gate(root)
 
-    def test_binary_patch_is_blocked(self):
+    def test_malformed_patch_is_blocked(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
             (root / "files.txt").write_text("file.bin\n")
             (root / "changes.patch").write_text("GIT binary patch\n")
-            with self.assertRaisesRegex(PolicyError, "binary"):
+            with self.assertRaisesRegex(PolicyError, "unparseable"):
+                artifact_gate(root)
+
+
+    def test_worker_cannot_forge_declared_path_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            result = pathlib.Path(d)
+            (result / "files.txt").write_text("safe.py\n")
+            (result / "changes.patch").write_text(
+                "diff --git a/evil.py b/evil.py\n"
+                "new file mode 100644\n"
+                "index 0000000..1111111\n"
+                "--- /dev/null\n"
+                "+++ b/evil.py\n"
+                "@@ -0,0 +1 @@\n"
+                "+print('hi')\n")
+            with self.assertRaisesRegex(PolicyError, "do not match"):
+                artifact_gate(result)
+
+    def test_native_binary_is_blocked_even_with_approved_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            repo = root / "repo"
+            repo.mkdir()
+            run("git", "init", "-q", cwd=repo)
+            (repo / "payload.bin").write_bytes(bytes(range(256)) * 20)
+            run("git", "add", "-A", cwd=repo)
+            (root / "files.txt").write_text("payload.bin\n")
+            (root / "changes.patch").write_bytes(
+                run("git", "diff", "--cached", "--binary", "--no-renames", cwd=repo))
+            with self.assertRaisesRegex(PolicyError, "opaque binary"):
                 artifact_gate(root)
 
 
