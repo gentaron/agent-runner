@@ -28,6 +28,9 @@ gateway_pid=$!
 cleanup() {
   kill "$gateway_pid" 2>/dev/null || true
   wait "$gateway_pid" 2>/dev/null || true
+  if [ -f "$RUNNER_TEMP/zen-isolation/gateway.log" ]; then
+    echo "Trusted gateway request count: $(grep -c '^model gateway request' "$RUNNER_TEMP/zen-isolation/gateway.log" || true)"
+  fi
   rm -f "$server_socket"
 }
 trap cleanup EXIT
