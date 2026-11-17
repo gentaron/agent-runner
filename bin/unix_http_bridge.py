@@ -4,6 +4,7 @@ import argparse
 import http.client
 import http.server
 import socket
+import urllib.parse
 
 
 class UnixConnection(http.client.HTTPConnection):
@@ -29,6 +30,15 @@ class BridgeHandler(http.server.BaseHTTPRequestHandler):
         self.forward()
 
     def forward(self):
+        # Reject unapproved destinations even before the host credential gateway.
+        parsed = urllib.parse.urlsplit(self.path)
+        if (parsed.scheme or parsed.netloc or parsed.fragment
+                or parsed.path not in {
+                    "/zen/v1/chat/completions", "/zen/v1/responses",
+                    "/zen/v1/messages", "/zen/v1/messages/count_tokens", "/zen/v1/models",
+                } or (self.command == "GET" and parsed.path != "/zen/v1/models")):
+            self.send_error(403, "endpoint not allowed")
+            return
         try:
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
