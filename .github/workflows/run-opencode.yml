@@ -124,8 +124,8 @@ jobs:
         run: |
           r="$RUNNER_TEMP/result"
           git add -A
-          git diff --cached --binary > "$r/changes.patch"
-          git diff --cached --name-only > "$r/files.txt"
+          git diff --cached --binary --no-renames > "$r/changes.patch"
+          git diff --cached --name-only --no-renames > "$r/files.txt"
           echo "changed files: $(wc -l < "$r/files.txt")"
 
       - name: Enforce security boundary (untrusted model output, no credentials)
@@ -189,6 +189,11 @@ jobs:
           path: target
           fetch-depth: 1
           persist-credentials: false
+
+      - name: Validate patch against clean target without exposing write token
+        if: steps.check.outputs.state == 'ok'
+        working-directory: target
+        run: git apply --check --index "$RUNNER_TEMP/result/changes.patch"
 
       - name: Open pull request
         if: steps.check.outputs.state == 'ok'
