@@ -107,7 +107,35 @@ jobs:
           echo "::add-mask::$v"
           echo "value=$v" >> "$GITHUB_OUTPUT"
 
+      # OPS-001: 無料枠の 429 は全モデル共通で、Retry-After が半日近いこともある（2026-11-17 実測 45957 秒）。
+      # 1トークンだけの問い合わせで先に確かめ、長く待てと言われたら、3回×8分を空回りさせずにすぐ止めて理由を返す。
+      - name: Preflight model quota (1 tiny request, status only)
+        id: preflight
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          RESULT_DIR: ${{ runner.temp }}/result
+        run: |
+          set -uo pipefail
+          mkdir -p "$RESULT_DIR"
+          [[ "$MODEL" == opencode/* ]] || exit 0
+          printf 'Authorization: Bearer %s\n' "$OPENCODE_API_KEY" > "$RUNNER_TEMP/a.hdr"; chmod 600 "$RUNNER_TEMP/a.hdr"
+          body=$(jq -nc --arg m "${MODEL#opencode/}" '{model:$m,messages:[{role:"user",content:"ok"}],max_tokens:1,stream:false}')
+          code=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -D "$RUNNER_TEMP/pf.h" -H @"$RUNNER_TEMP/a.hdr" \
+            -H 'Content-Type: application/json' --data "$body" https://opencode.ai/zen/v1/chat/completions || echo 000)
+          rm -f "$RUNNER_TEMP/a.hdr"
+          ra=$(grep -i '^retry-after:' "$RUNNER_TEMP/pf.h" 2>/dev/null | tr -dc '0-9' | head -c 9)
+          echo "preflight: HTTP $code retry-after=${ra:-none}"
+          if [ "$code" = 429 ] && [ "${ra:-0}" -gt 600 ]; then
+            until=$(TZ=Asia/Kuala_Lumpur date -d "+${ra} seconds" '+%m/%d %H:%M')
+            echo failed > "$RESULT_DIR/status"
+            echo rate_limit > "$RESULT_DIR/failure_kind"
+            echo "0 | $MODEL | 失敗(rate_limit) | 0s | 無料枠の上限。提供元の指示で約$((ra / 3600))時間待ち（${until} マレーシア時間ごろ解除）。空回りを避けて実行しませんでした" > "$RESULT_DIR/attempts.txt"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run OpenCode (with retries and fallback models)
+        if: steps.preflight.outputs.skip != 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           DEPLOY_TOKEN: ${{ steps.canary.outputs.value }}
