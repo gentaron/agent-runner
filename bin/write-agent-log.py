@@ -53,8 +53,10 @@ DEF_RE = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?(?:def|class|function|fn|fu
 def parse_patch(patch):
     """パッチからファイルごとの追加/削除行数と、新しく定義された名前を取り出す（決定的）"""
     stats, cur = {}, None
-    for line in patch.splitlines():
+    in_hunk = False
+    for line in patch.split("\n"):
         if line.startswith("diff --git "):
+            in_hunk = False
             m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
             cur = m.group(2) if m else line[11:]
             stats[cur] = {"add": 0, "del": 0, "defs": [], "new": False, "deleted": False}
@@ -64,7 +66,9 @@ def parse_patch(patch):
             stats[cur]["new"] = True
         elif line.startswith("deleted file mode"):
             stats[cur]["deleted"] = True
-        elif line.startswith("+++") or line.startswith("---"):
+        elif line.startswith("@@ "):
+            in_hunk = True
+        elif not in_hunk:
             continue
         elif line.startswith("+"):
             stats[cur]["add"] += 1
