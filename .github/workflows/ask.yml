@@ -8,12 +8,11 @@ name: ask
 # 2. d1-2B と禁止語リストが「危ない依頼か」を判定する（危ないものは止めて理由を返す）
 # 3. 通ったものだけ run-opencode で OpenCode が作業し、PR を作る
 on:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] guarded below by immutable owner ID and Issue-only event
     types: [created]
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: dispatch
@@ -21,7 +20,10 @@ concurrency:
 
 jobs:
   route:
-    if: github.event.comment.user.login == 'gentaron' && startsWith(github.event.comment.body, '/ask ')
+    permissions:
+      contents: read
+      issues: write
+    if: github.event.issue.pull_request == null && github.event.comment.user.id == 68892208 && startsWith(github.event.comment.body, '/ask ')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -80,6 +82,9 @@ jobs:
           gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" -b "$msg"
 
   run:
+    permissions:
+      contents: read
+      issues: write
     needs: route
     if: needs.route.outputs.decision == 'go'
     uses: ./.github/workflows/run-opencode.yml
