@@ -30,6 +30,7 @@ cleanup() {
   wait "$gateway_pid" 2>/dev/null || true
   if [ -f "$RUNNER_TEMP/zen-isolation/gateway.log" ]; then
     echo "Trusted gateway request count: $(grep -c '^model gateway request' "$RUNNER_TEMP/zen-isolation/gateway.log" || true)"
+    grep '^gateway upstream status ' "$RUNNER_TEMP/zen-isolation/gateway.log" | sort | uniq -c || true
   fi
   rm -f "$server_socket"
 }
