@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-MAX_PATCH_BYTES = 2 * 1024 * 1024
+MAX_PATCH_BYTES = 25 * 1024 * 1024
 SECRET_PATTERNS = {
     "GitHub token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{25,}|github_pat_[A-Za-z0-9_]{40,})\b"),
     "LLM API key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}\b"),
@@ -20,6 +20,7 @@ SECRET_PATTERNS = {
 DENIED_NAMES = {".gitmodules", ".npmrc", ".pypirc", ".netrc", "id_rsa", "id_ed25519",
                 "credentials.json", "service-account.json", "opencode-auth.json"}
 DENIED_SUFFIX = (".pem", ".p12", ".pfx", ".key", ".jks", ".keystore")
+MEDIA_SUFFIX = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".ico", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".mp3", ".wav", ".ogg", ".mp4", ".webm", ".pdf"}
 
 
 class PolicyError(Exception):
@@ -71,8 +72,15 @@ def artifact_gate(result):
         check_path(path)
     raw = patch_path.read_text(encoding="utf-8", errors="replace")
     check_material(raw)
-    if "GIT binary patch" in raw or "Binary files " in raw:
-        raise PolicyError("binary changes require human-controlled workflow")
+    # Keep PWA icons, media, and other legitimate binary development working.
+    # Reject native binaries/archives that a reviewer cannot audit as source.
+    for section in re.split(r"(?=^diff --git )", raw, flags=re.M):
+        if "GIT binary patch" not in section and "Binary files " not in section:
+            continue
+        header = section.splitlines()[0]
+        match = re.match(r"^diff --git a/(.+?) b/(.+)$", header)
+        if not match or pathlib.PurePosixPath(match.group(2)).suffix.lower() not in MEDIA_SUFFIX:
+            raise PolicyError("non-media executable or opaque binary requires manual review")
     if bool(paths) != bool(raw.strip()):
         raise PolicyError("files/patch mismatch")
     return paths
