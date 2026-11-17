@@ -131,14 +131,22 @@ jobs:
       - name: Enforce security boundary (untrusted model output, no credentials)
         run: python3 -I hub/bin/security_gate.py "$RUNNER_TEMP/result" "$GITHUB_WORKSPACE/target"
 
-      - name: Upload result
-        if: always()
+      # Raw JSONL/stderr may contain prompts or credentials: keep on ephemeral worker.
+      # A failed gate must never upload the quarantined model output.
+      - name: Upload sanitized, validated result only
+        if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.name.outputs.name }}
-          path: ${{ runner.temp }}/result
-          retention-days: 7
-          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/result/changes.patch
+            ${{ runner.temp }}/result/files.txt
+            ${{ runner.temp }}/result/status
+            ${{ runner.temp }}/result/model
+            ${{ runner.temp }}/result/answer.md
+            ${{ runner.temp }}/result/attempts.txt
+          retention-days: 3
+          if-no-files-found: error
 
   publish:
     needs: work
