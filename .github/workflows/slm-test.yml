@@ -4,6 +4,7 @@ name: slm-test
 on:
   push:
     branches: [slm-lab]
+  workflow_dispatch:
 
 permissions:
   contents: read
