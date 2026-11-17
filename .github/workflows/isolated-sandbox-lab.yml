@@ -59,6 +59,14 @@ jobs:
           mkdir -p "$RESULT_DIR"
           start=$(date +%s)
           bash hub/bin/run-isolated-opencode.sh
+          if [ -f "$RESULT_DIR/stderr-1.txt" ]; then
+            echo "Model process diagnostics (credentialless container):"
+            tail -c 1800 "$RESULT_DIR/stderr-1.txt" | sed -E 's/(Bearer |sk-[A-Za-z0-9_-]+)[A-Za-z0-9_-]{15,}/[REDACTED]/g'
+          fi
+          if [ -f "$RESULT_DIR/raw-1.jsonl" ]; then
+            echo "Model event types:"
+            jq -r '.type // "unknown"' "$RESULT_DIR/raw-1.jsonl" 2>/dev/null | sort -u | head -20
+          fi
           elapsed=$(( $(date +%s) - start ))
           echo "Sandbox model+startup wall-clock: $elapsed s" >> "$GITHUB_STEP_SUMMARY"
           test "$(cat "$RESULT_DIR/status")" = ok
