@@ -31,7 +31,46 @@ env:
   SCOUT_MAX: "3"
 
 jobs:
+  scheduled-run-check:
+    if: github.event_name == 'schedule'
+    permissions:
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      fallback_succeeded: ${{ steps.check.outputs.fallback_succeeded }}
+    steps:
+      - name: Check for a successful scout-kick tonight
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TZ: Asia/Kuala_Lumpur
+        run: |
+          # Workflow concurrency lets a running fallback finish before this check.
+          # Compare creation times in the same local nightly window.
+          slot_epoch=$(date -d "$(date +%F) 02:13:00" +%s)
+          slot=$(date -u -d "@$slot_epoch" +%FT%TZ)
+          count=$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-scout.yml/runs" \
+            -f event=push -f branch=scout-kick -f status=success \
+            -f "created=>=$slot" -F per_page=1 --jq '.total_count')
+          if [[ ! "$count" =~ ^[0-9]+$ ]]; then
+            echo 'Could not determine whether scout-kick already succeeded.' >&2
+            exit 1
+          fi
+          if (( count > 0 )); then
+            echo 'A scout-kick run already succeeded for this night.'
+            echo 'fallback_succeeded=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'fallback_succeeded=false' >> "$GITHUB_OUTPUT"
+          fi
+
   scout:
+    needs: scheduled-run-check
+    if: >-
+      ${{ !cancelled() && (needs.scheduled-run-check.result == 'skipped' ||
+      (needs.scheduled-run-check.result == 'success' &&
+      needs.scheduled-run-check.outputs.fallback_succeeded == 'false')) }}
     permissions:
       contents: read
       issues: write
