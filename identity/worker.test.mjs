@@ -14,6 +14,15 @@ async function sign(c=claims,h={alg:"RS256",kid:"test"}){
 }
 test("group B",async()=>assert.equal((await verify(await sign(),keys,now)).federation,"B"));
 test("group A",async()=>assert.equal((await verify(await sign({...claims,repository_id:"1013245642",repository:"gentaron/orbital-eternity",workflow_ref:"gentaron/orbital-eternity/.github/workflows/identity-proof.yml@refs/heads/main"}),keys,now)).federation,"A"));
+test("Undercurrent uses its immutable repository identity and Federation A label", async () => {
+  const branch = "refs/heads/claude/seo-keyword-search-site-lbznbv";
+  const make = { ...claims, repository_id: "1361115667", repository: "gentaron/seo", ref: branch,
+    workflow_ref: "gentaron/seo/.github/workflows/identity-proof.yml@" + branch };
+  const checked = await verify(await sign(make), keys, now);
+  assert.equal(checked.identity, "urn:gentaron:workload:a:seo");
+  assert.equal(checked.federation, "A");
+  await assert.rejects(verify(await sign({ ...make, repository: "gentaron/undercurrent" }), keys, now));
+});
 for(const [label,change] of Object.entries({issuer:{iss:"https://evil.invalid"},audience:{aud:"other"},expired:{exp:now-1},future:{nbf:now+60},lifetime:{exp:now+9999},owner:{repository_owner_id:"99"},repo:{repository_id:"99"},spoof:{repository:"gentaron/QAIZ"},branch:{ref:"refs/heads/dev"},event:{event_name:"pull_request_target"},workflow:{workflow_ref:"other"},reusable:{job_workflow_ref:"other"}})){
  test("reject "+label,async()=>assert.rejects(verify(await sign({...claims,...change}),keys,now)));
 }

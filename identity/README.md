@@ -4,7 +4,7 @@ This is an OIDC verifier, not SPIFFE/SPIRE and not a certificate authority.
 GitHub signs short-lived Actions tokens. The Worker validates the signature against GitHub's fixed JWKS endpoint, issuer, audience, time bounds, immutable owner/repository IDs, repository name, default branch and dedicated manually dispatched workflow. No trust between groups is granted; identity is not authorization. No production app or API is modified.
 
 ## Membership
-A: QAIZ, infocollect, CELINT, Mathematical-Physics-Lab-, orbital-eternity. Undercurrent is pending verification (deny by default). QAIG does not exist and is excluded.
+A: QAIZ, Undercurrent (repository `gentaron/seo`), infocollect, CELINT, Mathematical-Physics-Lab-, orbital-eternity. QAIG does not exist and is excluded.
 B: edu, edutext, image, edunft, genesisvault.
 The registry is private source code. Do not copy this list into public repositories.
 

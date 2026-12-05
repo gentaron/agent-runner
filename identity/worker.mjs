@@ -4,6 +4,7 @@ export const AUDIENCE = "urn:gentaron:workload-identity:v1";
 const OWNER_ID = "68892208";
 const REGISTRY = Object.freeze({
   "1322756471": ["A", "QAIZ", "claude/quant-ai-cloudflare-deploy-956zyw"],
+  "1361115667": ["A", "seo", "claude/seo-keyword-search-site-lbznbv"],
   "1355086939": ["A", "infocollect", "claude/github-ai-tools-pwa-77pbbx"],
   "1481765306": ["A", "CELINT", "ccr-63691940-hzv7wk"],
   "1415438626": ["A", "Mathematical-Physics-Lab-", "main"],
@@ -14,7 +15,6 @@ const REGISTRY = Object.freeze({
   "1217016161": ["B", "edunft", "main"],
   "1155194653": ["B", "genesisvault", "main"]
 });
-// Undercurrent is not registered until its immutable repository ID is verified.
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
 function b64(s) {
