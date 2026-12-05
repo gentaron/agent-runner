@@ -1,0 +1,37 @@
+name: Identity proof
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: none
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify repository identity
+        env:
+          GATEWAY: ${{ vars.IDENTITY_GATEWAY_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, json, urllib.parse, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect)
+          gateway = os.environ["GATEWAY"]
+          parsed = urllib.parse.urlsplit(gateway)
+          if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.port or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+              raise SystemExit("Set IDENTITY_GATEWAY_URL to the verified HTTPS gateway origin")
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=" + urllib.parse.quote("urn:gentaron:workload-identity:v1", safe="")
+          with opener.open(urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}), timeout=15) as response:
+              token = json.load(response)["value"]
+          request = urllib.request.Request(gateway.rstrip("/") + "/v1/identity", data=b"", method="POST", headers={"Authorization": "Bearer " + token})
+          with opener.open(request, timeout=15) as response:
+              identity = json.load(response)
+          if identity.get("repository") != os.environ["GITHUB_REPOSITORY"] or identity.get("federation") not in ("A", "B"):
+              raise SystemExit("Unexpected identity")
+          print(json.dumps({"repository": identity["repository"], "federation": identity["federation"]}))
+          PY
