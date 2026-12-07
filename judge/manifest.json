@@ -1,0 +1,8 @@
+{
+  "from": "gentaron/gvkwhwmcp",
+  "cards": 160,
+  "sha256": {
+    "cards.json": "1ee419cdcd1849fbe490761eab00128458ab38250cc138075ca9a4f262ac0d9c",
+    "search.mjs": "2913b59c0c2b5f592c6c5a734e1b61ebc51a847e81e0655769cf10babe4a4a41"
+  }
+}

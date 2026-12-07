@@ -115,6 +115,9 @@ jobs:
         run: |
           export PATH="$HOME/.opencode-bin/node_modules/.bin:$PATH"
           opencode --version
+          # 着手の前に、開発の判断（judge/）を依頼文の末尾に添える
+          PROMPT="$(node hub/judge/preflight.mjs)"
+          export PROMPT
           bash hub/bin/run-opencode.sh
           echo "status: $(cat "$RESULT_DIR/status")"
           cat "$RESULT_DIR/attempts.txt"
