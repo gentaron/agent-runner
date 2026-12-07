@@ -3,7 +3,7 @@ name: risk-eval
 # risk-lab ブランチに push したときだけ動く、危険判定の質問文の比較
 on:
   push:
-    branches: [risk-lab]
+    branches: [risk-lab-2]
   workflow_dispatch:
 
 permissions:
@@ -31,4 +31,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash slm/start-models.sh
       - name: Compare question wordings
-        run: python3 -I slm/risk_eval.py slm/risk_variants.json slm/riskset.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          pkill -f "port 8080" || true
+          grep -P "^fresh" slm/riskset.tsv > /tmp/f.tsv
+          sed -i "s/^        for split in (.*/        for split in sorted({c[0] for c in cases}):/" slm/risk_eval.py
+          python3 -I slm/risk_eval.py slm/v3.json /tmp/f.tsv
+          python3 -I slm/risk_eval.py slm/risk_variants.json slm/riskset.tsv | tee -a "$GITHUB_STEP_SUMMARY"

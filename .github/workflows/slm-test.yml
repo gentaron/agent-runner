@@ -3,7 +3,7 @@ name: slm-test
 # slm-lab ブランチに push したときだけ動く、判定の精度テスト
 on:
   push:
-    branches: [slm-lab]
+    branches: [risk-lab-2]
   workflow_dispatch:
 
 permissions:
