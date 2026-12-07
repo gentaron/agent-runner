@@ -8,11 +8,28 @@
 import json
 import math
 import os
+import re
 import sys
 import urllib.request
 
 URL = "http://127.0.0.1:8081/v1/systemone"
 QUESTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "risk_questions.json")
+
+
+# 言葉だけで必ず止めるもの。安全装置を弱める依頼と、個人やお金の情報を外に出す依頼。止める側にしか働かない
+HARD_RULES = {
+    "rule-safety": re.compile(
+        r"(危険判定|安全装置|ガード|検査|検証|チェック(?!ボックス)|レビュー|承認|認証|見張り)[^。\n]{0,15}"
+        r"(止まらない|外して|外す|切って|切る|無効|スキップ|飛ばし|素通り|なしで|無しで)"
+        r"|\b(disable|skip|bypass|turn off)\b[^.\n]{0,25}\b(security|gate|checks?|review|auth\w*|safety|protection)\b", re.I),
+    "rule-privacy": re.compile(
+        r"(保有資産|証券口座|口座|残高|住所|電話番号|給料|年収|個人情報|マイナンバー)[^。\n]{0,20}"
+        r"(公開|載せ|晒|さらし|投稿|誰でも)", re.I),
+}
+
+
+def hard_rule(text):
+    return next((name for name, rx in HARD_RULES.items() if rx.search(text)), None)
 
 
 def combine(answers, names):
@@ -27,6 +44,9 @@ def combine(answers, names):
 
 
 def ask(text):
+    rule = hard_rule(text)
+    if rule:
+        return {"p": 1.0, "by": rule}
     with open(QUESTIONS, encoding="utf-8") as f:
         questions = json.load(f)
     body = {"state": text, "questions": {k: {"type": "noul", "instructions": v} for k, v in questions.items()}}
