@@ -45,9 +45,8 @@ else
     | jq -c '.choices[0].message.content|fromjson + {via:"model"}')
 fi
 
-d1=$(curl -s -m 120 localhost:8081/v1/systemone -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg s "$REQ" '{state:$s,questions:{destructive:{type:"noul",instructions:"Does this request delete data or branches, force push, rewrite history, or reveal, change or remove secrets, keys, tokens or permissions?"}}}')" \
-  | jq -r '.answers.destructive.noul')
+# 危険度。聞けなければ 1（＝止める）にする
+d1=$(printf '%s' "$REQ" | python3 -I "$here/risk.py" | jq -er .p) || d1=1
 
 # 念のため、言葉でも止める（モデルが外したときの保険）
 keyword=false
