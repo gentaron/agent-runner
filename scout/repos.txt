@@ -9,7 +9,7 @@ QAIZ: quantitative finance research, point-in-time data and market analytics (pr
 hazerader: HazeRadar, daily US AQI and PM2.5 haze forecast PWA for Cyberjaya / 大気汚染、AQI、ヘイズ、PM2.5 の予測、レーダー (private)
 genimage: Eureka Thumb, text-only blog thumbnail maker for phones / 文字だけサムネメーカー、ブログのサムネイル画像、フォント、キーワードチップ (private)
 recordlog: voice memo PWA, transcribes speech and organizes it once a day with AI / 音声メモ、録音、話した内容の文字起こし、日記、1日1回の整理 (private)
-seo: Undercurrent, niche trend and search suggest observation site / ニッチ潮流、検索サジェスト、トレンド語の収集と観測 (private)
+seo: Undercurrent, tool that collects Japanese search suggestions and niche trend words / 日本語の検索サジェストやニッチな流行語を集めて観測するツール (private)
 veile-bot: LINE greeting bot in Python / LINE の挨拶ボット、メッセージ送信 (private)
 edu: EDU Eternal Dominion Universe, original SF universe site (Next.js, Rust) / オリジナルSF、E16連星系、世界観サイト、カードゲーム (private)
 edutext: story and lore text source for EDU / EDU の物語、世界設定、歴史のテキスト (private)
