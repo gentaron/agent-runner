@@ -6,3 +6,15 @@ Gentarog: daily auto blog posts / 毎日の自動ブログ投稿、投稿時間
 genesisvault: content site and multi-agent writing pipeline with deterministic quality gates / 日記ブログのサイト、記事を書く複数エージェントのパイプライン、品質ゲート、審査、台帳
 Mathematical-Physics-Lab-: positive geometry, exact symbolic mathematics and mathematical physics research code / 数理物理の研究、正の幾何、記号計算、数式の検証
 QAIZ: quantitative finance research, point-in-time data and market analytics (private) / 金融の定量研究、相場、ファクター、市場分析
+hazerader: HazeRadar, daily US AQI and PM2.5 haze forecast PWA for Cyberjaya / 大気汚染、AQI、ヘイズ、PM2.5 の予測、レーダー (private)
+genimage: Eureka Thumb, text-only blog thumbnail maker for phones / 文字だけサムネメーカー、ブログのサムネイル画像、フォント、キーワードチップ (private)
+recordlog: voice memo PWA, transcribes speech and organizes it once a day with AI / 音声メモ、録音、話した内容の文字起こし、日記、1日1回の整理 (private)
+seo: Undercurrent, tool that collects Japanese search suggestions and niche trend words / 日本語の検索サジェストやニッチな流行語を集めて観測するツール (private)
+veile-bot: LINE greeting bot in Python / LINE の挨拶ボット、メッセージ送信 (private)
+edu: EDU Eternal Dominion Universe, original SF universe site (Next.js, Rust) / オリジナルSF、E16連星系、世界観サイト、カードゲーム (private)
+edutext: story and lore text source for EDU / EDU の物語、世界設定、歴史のテキスト (private)
+edunft: NFT card metadata for EDU / EDU の NFT カードのメタデータ (private)
+sakuranovel: web novel reader app with 20 chapters / さくらのウェブ小説を読むアプリ、章、修了証PDF (private)
+webportal: React and Vite web portal / ウェブポータルの画面 (private)
+yelanwiki: React and Vite wiki site for Yelan / Yelan の Wiki サイト (private)
+CryptoMemeCoin: HTML page about a crypto meme coin / ミームコインの紹介ページ (private)
