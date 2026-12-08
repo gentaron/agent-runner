@@ -1,5 +1,5 @@
 """依頼文と各リポジトリの説明の重なり（文字の2-gram）で候補を絞る。小型モデルに50個を一度に見せると外すので、上位だけ渡す。
-  shortlist.py <catalog> <k>   （依頼文は環境変数 REQ）
+  shortlist.py <catalog> <k> [--sure]   （--sure は、確実な1件だけを出す。依頼文は環境変数 REQ）
 出力: 1行1リポジトリ名、重なりの大きい順。どれも重ならなければ何も出さない（呼び出し側で全件に戻す）。
 """
 import os
@@ -22,6 +22,15 @@ def grams(s):
     return out - STOP
 
 
+def sure(scored):
+    """一つだけ飛び抜けて重なっているなら、その名前。小型モデルが「該当なし」と外すのを防ぐ。
+    よくある言い回しだけで決まらないよう、8個以上の重なりと、2位の2.5倍以上を求める。"""
+    if not scored or scored[0][0] < 8:
+        return None
+    second = scored[1][0] if len(scored) > 1 else 0
+    return scored[0][1] if scored[0][0] >= 2.5 * second else None
+
+
 def main():
     req = grams(os.environ.get("REQ", ""))
     k = int(sys.argv[2])
@@ -35,6 +44,9 @@ def main():
         if s:
             scored.append((s, name))
     scored.sort(key=lambda x: -x[0])
+    if sys.argv[3:] == ["--sure"]:
+        print(sure(scored) or "")
+        return
     for _, n in scored[:k]:
         print(n)
 

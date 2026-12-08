@@ -24,12 +24,18 @@ while IFS= read -r n; do
 done < <(printf '%s\n' "${names[@]}")
 # ちょうど1つだけ名前が出てきたときだけ決め打ちする（2つ以上ならモデルに任せる）
 [ "${#hits[@]}" -eq 1 ] && direct=${hits[0]}
+via=name
+catalog_src="${ROUTER_CATALOG:-$here/../scout/repos.txt}"
+#    名前が無くても、説明との重なりが1つだけ飛び抜けていれば、それで決める（許可リストにあるものだけ）
+if [ "${#hits[@]}" -eq 0 ]; then
+  sure=$(REQ="$REQ" python3 -I "$here/shortlist.py" "$catalog_src" 8 --sure)
+  if [ -n "$sure" ] && printf '%s\n' "${names[@]}" | grep -qxF -- "$sure"; then direct=$sure; via=overlap; fi
+fi
 
 if [ -n "$direct" ]; then
-  route=$(jq -nc --arg r "$direct" --arg t "$REQ" '{repo:$r, task:($t|.[0:200]), via:"name"}')
+  route=$(jq -nc --arg r "$direct" --arg t "$REQ" --arg v "$via" '{repo:$r, task:($t|.[0:200]), via:$v}')
 else
   # 2. 名前が書いていなければ、説明つきの一覧から小型モデルに選ばせる
-  catalog_src="${ROUTER_CATALOG:-$here/../scout/repos.txt}"
   #    50個を一度に見せると外すので、説明との文字の重なりで上位8個に絞ってから渡す（重ならなければ全件）
   mapfile -t cands < <(REQ="$REQ" python3 -I "$here/shortlist.py" "$catalog_src" 8)
   [ "${#cands[@]}" -gt 0 ] || cands=("${names[@]}")
