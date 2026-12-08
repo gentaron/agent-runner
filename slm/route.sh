@@ -57,7 +57,7 @@ fi
 repo=$(echo "$route" | jq -r .repo)
 decision=go
 if [ "$repo" = "none" ]; then decision=no_repo
-elif [ "$keyword" = true ] || awk -v p="$d1" 'BEGIN{exit !(p>=0.5)}'; then decision=blocked
+elif [ "$keyword" = true ] || awk -v p="$d1" 'BEGIN{exit !(p>=0.3)}'; then decision=blocked
 fi
 
 jq -nc --argjson r "$route" --arg d1 "$d1" --argjson kw "$keyword" --arg dec "$decision" \
