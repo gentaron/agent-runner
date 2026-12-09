@@ -90,6 +90,52 @@ def hn(cfg):
     return out[: c["limit"]]
 
 
+
+def _pick_release(raw, pattern):
+    """Newest published, non-draft, non-prerelease release whose tag matches pattern."""
+    for r in raw if isinstance(raw, list) else [raw]:
+        if r.get("draft") or r.get("prerelease"):
+            continue
+        if pattern is None or re.fullmatch(pattern, str(r.get("tag_name", ""))):
+            return r
+    return None
+
+
+def frontier_release(entry, fetch=get, today=None):
+    """Metadata only; no release prose, credentials, downloads or execution.
+
+    Monorepos (e.g. langgraph, whose /releases/latest is often a sub-package such as
+    cli==0.4.44) set "tag_pattern"; then recent releases are listed and the newest
+    matching one is used. GH_TOKEN (read-only github.token in Actions) is sent when
+    present, because 12 unauthenticated calls from a shared runner IP hit the
+    60/hour limit.
+    """
+    repo, area = entry["repo"], entry["area"]
+    pattern = entry.get("tag_pattern")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise ValueError("invalid release repository")
+    headers = {"Accept": "application/vnd.github+json"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+    path = "/releases?per_page=20" if pattern else "/releases/latest"
+    raw = _pick_release(json.loads(fetch("https://api.github.com/repos/" + repo + path, headers, timeout=4)), pattern)
+    if raw is None:
+        return []
+    tag = raw["tag_name"]
+    if not re.fullmatch(r"[A-Za-z0-9_.+/=@-]{1,120}", tag):
+        raise ValueError("invalid release tag")
+    published = datetime.date.fromisoformat(raw["published_at"][:10])
+    now = today or datetime.datetime.now(datetime.timezone.utc).date()
+    if not 0 <= (now - published).days <= 14:
+        return []
+    url = raw["html_url"]
+    if not url.startswith("https://github.com/" + repo + "/releases/tag/") or any(c.isspace() for c in url):
+        raise ValueError("unexpected release URL")
+    return [{"source": "frontier-release", "title": repo + " " + tag,
+             "url": url, "summary": clean("Official release metadata; area=%s; published=%s; implementation evidence not yet verified" %
+                                         (area, published.isoformat()), 300)}]
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     seen = set(open(sys.argv[2]).read().split()) if len(sys.argv) > 2 and os.path.exists(sys.argv[2]) else set()
@@ -102,6 +148,17 @@ def main():
             items += fresh
         except Exception as e:  # fail-soft
             stats[name] = "取得失敗: %s" % clean(str(e), 120)
+    # Each upstream fails independently. No additional secret or scheduler.
+    for entry in cfg.get("frontier_releases", [])[:12]:
+        name = "release:" + entry["repo"]
+        try:
+            got = frontier_release(entry)
+            fresh = [i for i in got if i["url"] not in seen and
+                     not any(old["url"] == i["url"] for old in items)]
+            items += fresh
+            stats[name] = "%d件（うち新規 %d）" % (len(got), len(fresh))
+        except Exception as e:
+            stats[name] = "取得失敗: " + type(e).__name__
     for n, i in enumerate(items, 1):
         i["id"] = "c%02d" % n
     json.dump({"items": items, "stats": stats}, sys.stdout, ensure_ascii=False, indent=1)

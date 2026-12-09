@@ -1,7 +1,82 @@
 {
-  "writer_rss": ["https://note.com/humble_bobcat51/rss"],
+  "writer_rss": [
+    "https://note.com/humble_bobcat51/rss"
+  ],
   "hf_trending_models": "https://huggingface.co/api/models?sort=trendingScore&direction=-1&limit=12",
   "hf_daily_papers": "https://huggingface.co/api/daily_papers?limit=12",
-  "github_new_hot": {"days": 7, "min_stars": 300, "limit": 12},
-  "hn_front_page": {"url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=40", "keywords": ["ai", "llm", "model", "agent", "inference", "gpu", "open source", "claude", "gpt", "gemini", "transformer", "rag", "mcp"], "limit": 8}
+  "github_new_hot": {
+    "days": 7,
+    "min_stars": 300,
+    "limit": 12
+  },
+  "hn_front_page": {
+    "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=40",
+    "keywords": [
+      "ai",
+      "llm",
+      "model",
+      "agent",
+      "inference",
+      "gpu",
+      "open source",
+      "claude",
+      "gpt",
+      "gemini",
+      "transformer",
+      "rag",
+      "mcp"
+    ],
+    "limit": 8
+  },
+  "frontier_releases": [
+    {
+      "repo": "ggml-org/llama.cpp",
+      "area": "CPU/edge inference"
+    },
+    {
+      "repo": "vllm-project/vllm",
+      "area": "distributed serving"
+    },
+    {
+      "repo": "sgl-project/sglang",
+      "area": "inference scheduling"
+    },
+    {
+      "repo": "llm-d/llm-d",
+      "area": "disaggregated inference"
+    },
+    {
+      "repo": "ray-project/ray",
+      "area": "distributed execution"
+    },
+    {
+      "repo": "langchain-ai/langgraph",
+      "area": "durable graph execution",
+      "tag_pattern": "[0-9]+\\.[0-9]+\\.[0-9]+"
+    },
+    {
+      "repo": "openai/codex",
+      "area": "coding harness"
+    },
+    {
+      "repo": "google/gvisor",
+      "area": "sandbox isolation"
+    },
+    {
+      "repo": "firecracker-microvm/firecracker",
+      "area": "microVM isolation"
+    },
+    {
+      "repo": "spiffe/spire",
+      "area": "workload identity"
+    },
+    {
+      "repo": "open-telemetry/opentelemetry-collector",
+      "area": "observability"
+    },
+    {
+      "repo": "modelcontextprotocol/specification",
+      "area": "tool protocol"
+    }
+  ]
 }
