@@ -91,17 +91,38 @@ def hn(cfg):
 
 
 
+def _pick_release(raw, pattern):
+    """Newest published, non-draft, non-prerelease release whose tag matches pattern."""
+    for r in raw if isinstance(raw, list) else [raw]:
+        if r.get("draft") or r.get("prerelease"):
+            continue
+        if pattern is None or re.fullmatch(pattern, str(r.get("tag_name", ""))):
+            return r
+    return None
+
+
 def frontier_release(entry, fetch=get, today=None):
-    """Metadata only; no release prose, credentials, downloads or execution."""
+    """Metadata only; no release prose, credentials, downloads or execution.
+
+    Monorepos (e.g. langgraph, whose /releases/latest is often a sub-package such as
+    cli==0.4.44) set "tag_pattern"; then recent releases are listed and the newest
+    matching one is used. GH_TOKEN (read-only github.token in Actions) is sent when
+    present, because 12 unauthenticated calls from a shared runner IP hit the
+    60/hour limit.
+    """
     repo, area = entry["repo"], entry["area"]
+    pattern = entry.get("tag_pattern")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("invalid release repository")
-    raw = json.loads(fetch("https://api.github.com/repos/" + repo + "/releases/latest",
-                           {"Accept": "application/vnd.github+json"}, timeout=4))
-    if raw.get("draft") or raw.get("prerelease"):
+    headers = {"Accept": "application/vnd.github+json"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+    path = "/releases?per_page=20" if pattern else "/releases/latest"
+    raw = _pick_release(json.loads(fetch("https://api.github.com/repos/" + repo + path, headers, timeout=4)), pattern)
+    if raw is None:
         return []
     tag = raw["tag_name"]
-    if not re.fullmatch(r"[A-Za-z0-9_.+/-]{1,120}", tag):
+    if not re.fullmatch(r"[A-Za-z0-9_.+/=@-]{1,120}", tag):
         raise ValueError("invalid release tag")
     published = datetime.date.fromisoformat(raw["published_at"][:10])
     now = today or datetime.datetime.now(datetime.timezone.utc).date()
