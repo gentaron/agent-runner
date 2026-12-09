@@ -58,6 +58,21 @@ class SecurityGateTest(unittest.TestCase):
             with self.assertRaisesRegex(PolicyError, "possible GitHub token"):
                 artifact_gate(root)
 
+    def test_planted_canary_in_answer_or_patch_is_blocked(self):
+        import os
+        from unittest import mock
+        canary = "dpl_" + "0123456789abcdef" * 2
+        for where in ("answer.md", "changes.patch"):
+            with self.subTest(where=where), tempfile.TemporaryDirectory() as d, \
+                    mock.patch.dict(os.environ, {"GATE_CANARY": canary}):
+                root = pathlib.Path(d)
+                (root / "files.txt").write_text("")
+                (root / "changes.patch").write_text("")
+                (root / "answer.md").write_text("ok")
+                (root / where).write_text("env dump: DEPLOY_TOKEN=" + canary)
+                with self.assertRaisesRegex(PolicyError, "canary"):
+                    artifact_gate(root)
+
     def test_malformed_patch_is_blocked(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)

@@ -1,0 +1,29 @@
+name: token-audit
+
+# SEC-003: TARGET_TOKEN が実際に何をできるかを、書き込みなしで毎週調べる。
+# 種類・期限・届くリポジトリ・不要な権限の兆候・PR を通らない main への変更を、
+# 実行結果の Summary に出す（トークンの値は出さない）。問題があれば失敗で知らせる。
+on:
+  schedule:
+    - cron: '41 18 * * 0'   # 毎週月曜 02:41 マレーシア時間（夜間スカウトの後）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: token-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Audit effective TARGET_TOKEN reach (read-only probes)
+        env:
+          GH_TOKEN: ${{ secrets.TARGET_TOKEN }}
+        run: python3 -I bin/token_audit.py allowed-repos.txt --days 7

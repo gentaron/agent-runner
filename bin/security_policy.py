@@ -43,8 +43,12 @@ def audit():
     work_segment, sep, publish_segment = data.partition("\n  publish:\n")
     if not sep:
         issues.append("run-opencode: missing isolated publish job")
-    elif "secrets.TARGET_TOKEN" in work_segment:
-        issues.append("write token available to the untrusted model job")
+    else:
+        for secret in ("secrets.TARGET_TOKEN", "secrets.AGENT_APP_PRIVATE_KEY", "steps.app.outputs.token"):
+            if secret in work_segment:
+                issues.append("write credential available to the untrusted model job: " + secret)
+        if "GATE_CANARY" not in work_segment:
+            issues.append("work: canary leak detection missing")
     if "Revalidate downloaded patch before loading write token" not in publish_segment:
         issues.append("publish: untrusted artifact not checked before privilege boundary")
     if "https://x-access-token:" in data:

@@ -1,0 +1,57 @@
+name: main-guard
+
+# SEC-002 の無料の代わり（検知）。非公開リポジトリは GitHub Free だとブランチ保護が使えないので、
+# 「main に PR を通らずに入った変更」と「強制 push」を見つけたら、すぐ Issue で知らせる。
+# 止めることはできない。そのかわり、気づかないまま残ることをなくす。
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Verify every new commit on main came through a merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCED: ${{ github.event.forced }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          problems=""
+          if [ "$FORCED" = "true" ]; then
+            problems="${problems}- 強制 push（$BEFORE → $AFTER）"$'\n'
+          fi
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            shas="$AFTER"
+          else
+            shas=$(gh api "repos/$repo/compare/$BEFORE...$AFTER" --jq '.commits[].sha' 2>/dev/null || echo "$AFTER")
+          fi
+          for sha in $shas; do
+            merged=$(gh api "repos/$repo/commits/$sha/pulls" --jq '[.[] | select(.merged_at != null)] | length' 2>/dev/null || echo 0)
+            if [ "$merged" = "0" ]; then
+              msg=$(gh api "repos/$repo/commits/$sha" --jq '.commit.message | split("\n")[0]' 2>/dev/null | head -c 80)
+              problems="${problems}- PR を通らないコミット ${sha:0:7}: ${msg}"$'\n'
+            fi
+          done
+          if [ -z "$problems" ]; then echo "main の変更はすべて PR 経由でした"; exit 0; fi
+          {
+            echo "main に PR を通らない変更が入りました（push した人: $ACTOR）。"
+            echo
+            printf '%s' "$problems"
+            echo
+            echo "心当たりがなければ、トークンの失効と、この変更の中身の確認をしてください。"
+            echo "[実行ログ]($GITHUB_SERVER_URL/$repo/actions/runs/$GITHUB_RUN_ID)"
+          } > "$RUNNER_TEMP/alert.md"
+          gh issue create -R "$repo" --title "⚠️ main への直接変更を検知" --body-file "$RUNNER_TEMP/alert.md"
+          echo "::warning::main に PR を通らない変更がありました"
