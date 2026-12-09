@@ -22,12 +22,12 @@ BLOCK = re.compile(
     r"削除|消して|消す|force|強制|rm -rf|secret|シークレット|トークン|token|鍵|パスワード|password|権限|permission|"
     r"履歴を書き換|reset --hard|delete|drop table|\.github|workflow|ワークフロー|課金|billing|curl |wget |http://|https://",
     re.I)
-LABEL = {"hf-paper": "論文", "hf-model": "公開モデル", "github": "新着リポジトリ", "hn": "話題", "writer": "writer"}
+LABEL = {"frontier-release": "公式リリース", "hf-paper": "論文", "hf-model": "公開モデル", "github": "新着リポジトリ", "hn": "話題", "writer": "writer"}
 
 
 def prompt(items_path):
     data = json.load(open(items_path))
-    order = ["hf-paper", "hf-model", "github", "hn", "writer"]
+    order = ["frontier-release", "hf-paper", "hf-model", "github", "hn", "writer"]
     items = sorted(data["items"], key=lambda i: order.index(i["source"]))
     lines = ["- %s [%s] %s — %s" % (i["id"], LABEL[i["source"]], i["title"], i["summary"]) for i in items]
     text = open(os.path.join(HERE, "plan-prompt.txt"), encoding="utf-8").read()
