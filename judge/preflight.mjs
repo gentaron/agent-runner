@@ -1,4 +1,4 @@
-// OpenCode に渡す依頼文の末尾に、開発の判断（gentaron/gvkwhwmcp の束）を添える。
+// OpenCode に渡す依頼文の末尾に、開発の判断（gentaron/development-reference-mcp の束）を添える。
 // つないだだけの MCP は呼ばれないので、着手の前に必ず読む形にする。通信もトークンも使わない。
 //   PROMPT=... node judge/preflight.mjs   → 添えたあとの依頼文を標準出力へ
 // 束が壊れている・当たりが無いときは、依頼文をそのまま返す（判断の助言であって、安全の関門ではない）。
