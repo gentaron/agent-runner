@@ -1,4 +1,8 @@
-# agent-runner
+# エージェント実行環境の運用記録
+
+## 対象
+
+GitHub Actions 上で OpenCode の実行と結果の記録を行うための構成です。
 
 OpenCode を GitHub Actions の使い捨て環境で動かすための場所。
 スマホやPCの中では動かさない。毎回まっさらな環境で起動して、終わったら消える。
@@ -16,7 +20,6 @@ Issue に次の形でコメントする。
 /run gentaron/VAIZ
 README の誤字を直して
 ```
-
 - 1行目は `/run <リポジトリ> [モデル]`。モデルを省くと opencode/big-pickle
 - 2行目以降が OpenCode への指示
 - 対象にできるのは `allowed-repos.txt` に書いたリポジトリだけ
@@ -28,7 +31,6 @@ README の誤字を直して
 ```
 /ask VAIZ のテストが落ちてるから直して
 ```
-
 - 小型モデル LFM2.5-1.2B が「どのリポジトリで何をするか」を決める
 - 判断専用モデル d1-2B と禁止語リストが「危ない依頼か」を判定する（危険度30%以上か禁止語ありなら止める）
 - 判定結果はまずこの Issue に返ってくる。通ったものだけ OpenCode が作業して PR を作る
@@ -41,7 +43,7 @@ README の誤字を直して
 
 ## 開発の判断（judge/）
 
-OpenCode に渡す依頼文の末尾に、開発の判断基準を毎回添える（`judge/preflight.mjs`）。中身は `gentaron/gvkwhwmcp` の書き出しで、通信もトークンも使わない。
+OpenCode に渡す依頼文の末尾に、開発の判断基準を毎回添える（`judge/preflight.mjs`）。中身は `gentaron/development-reference-mcp` の書き出しで、通信もトークンも使わない。
 OpenCode は外部のモデルなので、非公開リポジトリを出典とするカードは外してある。直すときは gvkwhwmcp 側を直し、`node scripts/export_bundle.js ../agent-runner/judge --public-only` で書き出し直す。
 
 ## 夜間スカウト（毎晩 02:13 マレーシア時間）
@@ -88,5 +90,5 @@ agent-runner はエージェントを振り分けて実行する**オーケス�
 - 専門リポジトリには、それぞれの実行コード、データ、研究成果、独立したCIを置く
 - 研究ラボの新規作成・本番実験・実機料金の承認はハブの自動コマンドには含めない
 
-既存の数理物理専門ラボ: [gentaron/Mathematical-Physics-Lab-](https://github.com/gentaron/Mathematical-Physics-Lab-)。
+既存の数理物理専門ラボ: [mathematical-physics-records](https://github.com/gentaron/mathematical-physics-records)。
 他の専門ラボもGitHubに実在してから許可リスト・判断AIに登録します。
