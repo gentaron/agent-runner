@@ -70,6 +70,14 @@ OpenCode は外部のモデルなので、非公開リポジトリを出典と�
 - 使う Actions はコミット SHA に固定。OpenCode 本体と llama.cpp はキャッシュして毎回の取得を省く
 - `/oc` は廃止した。ハブ自身を触るときも `/run gentaron/agent-runner` を使う（書き込み用トークンと OpenCode を同じジョブに置かないため）
 
+## 無料枠ルーター FreeLLMAPI（2026-12-11）
+
+- 各社の無料枠をまとめて自動で切り替える FreeLLMAPI を、work ジョブの中だけで起動する（`freellm/`）
+- OpenCode からは `freellm/auto` に見え、`models.txt` で big-pickle の次の予備に入る。起動できなかったジョブでは順番から外れる
+- Secrets の `FREELLM_KEYS_JSON`（カード未登録の無料アカウントのキーだけ）が無いあいだは起動しない
+- プロバイダーのキーは起動ステップにだけ渡し、OpenCode には使い捨ての統一キーだけ。キーなしプロバイダーは全部止めてある
+- 動作確認は Actions → freellm-smoke（合成の固定文だけを送る）。詳しくは `freellm/README.md`
+
 ## 守っていること
 
 - 非公開リポジトリ

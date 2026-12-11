@@ -58,6 +58,17 @@ class SecurityGateTest(unittest.TestCase):
             with self.assertRaisesRegex(PolicyError, "possible GitHub token"):
                 artifact_gate(root)
 
+    def test_router_key_is_blocked_without_printing_value(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "files.txt").write_text("")
+            (root / "changes.patch").write_text("")
+            secret = "freellmapi-" + "ab12" * 12
+            (root / "answer.md").write_text("key " + secret)
+            with self.assertRaisesRegex(PolicyError, "possible FreeLLMAPI key") as ctx:
+                artifact_gate(root)
+            self.assertNotIn(secret, str(ctx.exception))
+
     def test_malformed_patch_is_blocked(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)

@@ -1,0 +1,55 @@
+name: freellm-smoke
+
+# FreeLLMAPI（無料枠ルーター）の動作確認。OpenCode も書き込み用トークンも使わない。
+# 送るのは合成の固定文だけなので、ここに限りキーなしプロバイダー（kilo, ovh）も試す。
+# 本番の run-opencode では、キーなしプロバイダーは止めたまま。
+on:
+  push:
+    branches: [freellm-lab]
+    paths:
+      - 'freellm/**'
+      - '.github/workflows/freellm-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freellm-smoke
+  cancel-in-progress: true
+
+env:
+  # run-opencode.yml と同じ固定値にしておく（v0.16.71、2026-12-11 公開）
+  FREELLM_IMAGE: ghcr.io/tashfeenahmed/freellmapi:v0.16.71@sha256:b1f15f85a31923fc5fe4edb70d2c3a90b700b47bff166ecfc07083f350a6cadd
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: hub
+          persist-credentials: false
+
+      - name: Unit tests (config builder)
+        run: python3 -m unittest discover -s hub/freellm -p 'test_*.py' -v
+
+      - name: Pull pinned image
+        run: |
+          docker pull -q "$FREELLM_IMAGE" >/dev/null
+          echo "- イメージ: \`$FREELLM_IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start FreeLLMAPI router (job-local, loopback only)
+        env:
+          FREELLM_KEYS_JSON: ${{ secrets.FREELLM_KEYS_JSON }}
+          FREELLM_ALLOW_KEYLESS: kilo,ovh
+          FREELLM_DEBUG_LOGS: '1'
+        run: bash hub/freellm/start.sh
+
+      - name: Synthetic requests through the router
+        run: python3 -I hub/freellm/smoke.py
+
+      - name: Stop router
+        if: always()
+        run: docker rm -f freellm >/dev/null 2>&1 || true
