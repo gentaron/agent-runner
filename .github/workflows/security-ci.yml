@@ -30,7 +30,7 @@ jobs:
       - name: Shell syntax
         run: |
           set -euo pipefail
-          for file in bin/*.sh slm/*.sh scout/*.sh; do
+          for file in bin/*.sh slm/*.sh scout/*.sh freellm/*.sh; do
             [ -e "$file" ] || continue
             bash -n "$file"
           done
@@ -42,6 +42,8 @@ jobs:
         run: node --test judge/*.test.mjs
       - name: Verify routing format guard
         run: python3 -m unittest discover -s slm -p 'test_*.py' -v
+      - name: Verify FreeLLMAPI config builder
+        run: python3 -m unittest discover -s freellm -p 'test_*.py' -v
 
   secret-history-audit:
     runs-on: ubuntu-latest

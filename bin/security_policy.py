@@ -51,6 +51,28 @@ def audit():
         issues.append("publish: token embedded in git remote URL")
     if "Enforce security boundary" not in work_segment:
         issues.append("work: patch security check missing")
+    issues.extend(audit_freellm(work_segment))
+    return issues
+
+
+FREELLM_PINNED = re.compile(r"ghcr\.io/tashfeenahmed/freellmapi(?::[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}")
+
+
+def audit_freellm(work_segment):
+    """FreeLLMAPI: provider keys reach only the router start step; the image is digest-pinned."""
+    issues = []
+    for file in sorted(WORKFLOWS.glob("*.yml")):
+        text = file.read_text(encoding="utf-8")
+        for line in text.splitlines():
+            if "ghcr.io/tashfeenahmed/freellmapi" in line and not FREELLM_PINNED.search(line):
+                issues.append(str(file.name) + ": FreeLLMAPI image not pinned to a digest")
+    for step in work_segment.split("\n      - name: ")[1:]:
+        if "secrets.FREELLM_KEYS_JSON" in step and not step.startswith("Start FreeLLMAPI router"):
+            issues.append("work: FREELLM_KEYS_JSON exposed outside the router start step")
+        if step.startswith("Run OpenCode") and "FREELLM_KEYS_JSON" in step:
+            issues.append("work: provider keys must not reach the OpenCode step")
+    if "freellm/start.sh" in work_segment and "Stop FreeLLMAPI router" not in work_segment:
+        issues.append("work: FreeLLMAPI router is started but never stopped")
     return issues
 
 

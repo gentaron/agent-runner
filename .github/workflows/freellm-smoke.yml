@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # v0.16.71（2026-12-11）。更新するときはダイジェストごと差し替える
-  FREELLM_IMAGE: ghcr.io/tashfeenahmed/freellmapi:v0.16.71
+  # run-opencode.yml と同じ固定値にしておく（v0.16.71、2026-12-11 公開）
+  FREELLM_IMAGE: ghcr.io/tashfeenahmed/freellmapi:v0.16.71@sha256:b1f15f85a31923fc5fe4edb70d2c3a90b700b47bff166ecfc07083f350a6cadd
 
 jobs:
   smoke:
@@ -35,18 +35,15 @@ jobs:
       - name: Unit tests (config builder)
         run: python3 -m unittest discover -s hub/freellm -p 'test_*.py' -v
 
-      - name: Resolve image digest
+      - name: Pull pinned image
         run: |
           docker pull -q "$FREELLM_IMAGE" >/dev/null
-          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$FREELLM_IMAGE")
-          echo "pinned image: $digest"
-          echo "- イメージ: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- イメージ: \`$FREELLM_IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Start FreeLLMAPI router (job-local, loopback only)
         env:
           FREELLM_KEYS_JSON: ${{ secrets.FREELLM_KEYS_JSON }}
           FREELLM_ALLOW_KEYLESS: kilo,ovh
-          FREELLM_ALLOW_TAG: '1'
           FREELLM_DEBUG_LOGS: '1'
         run: bash hub/freellm/start.sh
 

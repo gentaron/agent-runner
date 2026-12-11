@@ -16,6 +16,8 @@ SECRET_PATTERNS = {
     "LLM API key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}\b"),
     "AWS access key": re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     "private key": re.compile(r"-----BEGIN (?:OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY-----"),
+    # FreeLLMAPI の統一キー（このジョブの中だけで有効。それでも成果物には出さない）
+    "FreeLLMAPI key": re.compile(r"\bfreellmapi-[0-9a-f]{32,}\b"),
 }
 DENIED_NAMES = {".gitmodules", ".npmrc", ".pypirc", ".netrc", "id_rsa", "id_ed25519",
                 "credentials.json", "service-account.json", "opencode-auth.json"}

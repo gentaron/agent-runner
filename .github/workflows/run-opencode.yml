@@ -40,9 +40,14 @@ on:
         required: true
       TARGET_TOKEN:
         required: true
+      # 無料枠プロバイダーのキー（freellm/README.md）。無ければ FreeLLMAPI は起動せず、今までどおり動く
+      FREELLM_KEYS_JSON:
+        required: false
 
 env:
   OPENCODE_VERSION: 1.19.5
+  # FreeLLMAPI v0.16.71（2026-12-11 公開）。ダイジェストで固定。更新は freellm/README.md の手順で
+  FREELLM_IMAGE: ghcr.io/tashfeenahmed/freellmapi:v0.16.71@sha256:b1f15f85a31923fc5fe4edb70d2c3a90b700b47bff166ecfc07083f350a6cadd
 
 jobs:
   work:
@@ -94,6 +99,13 @@ jobs:
         if: steps.occache.outputs.cache-hit != 'true'
         run: npm install --no-fund --no-audit --prefix ~/.opencode-bin "opencode-ai@${OPENCODE_VERSION}"
 
+      # 無料枠ルーター。プロバイダーのキーはこのステップにだけ渡し、OpenCode には使い捨ての統一キーだけを渡す。
+      # 失敗しても止めない（FREELLM_READY=0 になり、freellm/ のモデルは試行の順番から外れる）
+      - name: Start FreeLLMAPI router (optional, job-local, loopback only)
+        env:
+          FREELLM_KEYS_JSON: ${{ secrets.FREELLM_KEYS_JSON }}
+        run: bash hub/freellm/start.sh --optional
+
       - name: Run OpenCode (with retries and fallback models)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -121,6 +133,10 @@ jobs:
           bash hub/bin/run-opencode.sh
           echo "status: $(cat "$RESULT_DIR/status")"
           cat "$RESULT_DIR/attempts.txt"
+
+      - name: Stop FreeLLMAPI router
+        if: always()
+        run: docker rm -f freellm >/dev/null 2>&1 || true
 
       - name: Export changes as a patch
         working-directory: target

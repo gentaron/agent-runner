@@ -14,7 +14,7 @@
 
 守っていること
   - 有料機能（license）と、任意の URL への転送（custom / baseUrl）は受け付けない。無料枠だけ
-  - キーなしの共有プロバイダーは既定で止める。kilo は入出力を学習に使うと明記、
+  - キーなしのプロバイダーは既定で全部止める。kilo は入出力を学習に使うと明記、
     aihorde と hfspaces は個人が運営する計算機に中身が渡る。非公開リポジトリのコードは流さない
   - 管理アカウントを設定で先に作り、起動直後の「誰でも初期設定できる」窓を閉じる
 """
@@ -23,8 +23,13 @@ import os
 import re
 import sys
 
-# キーなしで動くチャット系プロバイダー（FreeLLMAPI v0.16 系の providers/ と docs/en/providers/01-supported-platforms.md より）
-KEYLESS_CHAT = ("kilo", "ovh", "aihorde", "hfspaces")
+# キーなしで動くプロバイダー全部（v0.16.71 の getAllProviders() で keyless のもの。2026-12-11 に確認）。
+# 何も書かなければ FreeLLMAPI は初回にこれらを自動で有効にするので、全部「無効の行」を先に置く
+KEYLESS = ("aihorde", "aisense", "classifierdev", "halx", "hfspaces", "keenable",
+           "kilo", "ovh", "parallel", "sttai", "tanod")
+# あえて有効にしてよいのは、会社が運営するチャット用の2つだけ（合成データの動作確認用）。
+# kilo は入出力を学習に使うと明記されている。aihorde・hfspaces は個人の計算機に中身が渡るので許さない
+OPT_IN_OK = ("kilo", "ovh")
 PLATFORM = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
 MAX_KEY_CHARS = 4096
 MAX_ENTRIES = 64
@@ -88,9 +93,9 @@ def parse_keys(raw):
 
 def parse_allow(raw):
     allow = {p.strip() for p in (raw or "").split(",") if p.strip()}
-    unknown = allow - set(KEYLESS_CHAT)
-    if unknown:
-        raise ConfigError("FREELLM_ALLOW_KEYLESS has unknown platform(s): " + ", ".join(sorted(unknown)))
+    refused = allow - set(OPT_IN_OK)
+    if refused:
+        raise ConfigError("FREELLM_ALLOW_KEYLESS accepts only " + ", ".join(OPT_IN_OK) + " (got: " + ", ".join(sorted(refused)) + ")")
     return allow
 
 
@@ -103,7 +108,7 @@ def build(keys_raw, allow_raw, admin_password):
     entries = list(keys)
     # キーを入れていないキーなしプロバイダーは「無効の行」を先に作る。
     # FreeLLMAPI は行のないキーなしプロバイダーを初回に自動で有効化するので、それを防ぐ
-    for platform in KEYLESS_CHAT:
+    for platform in KEYLESS:
         if platform in keyed:
             continue
         entries.append({"platform": platform, "label": "agent-runner", "enabled": platform in allow})

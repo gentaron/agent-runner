@@ -9,7 +9,6 @@
 #   FREELLM_IMAGE          コンテナイメージ。@sha256: のダイジェストで固定したものだけ受け付ける
 #   FREELLM_KEYS_JSON      プロバイダーのキー（Secrets）。空ならルーターは起動しない
 #   FREELLM_ALLOW_KEYLESS  キーなしプロバイダーを使う場合だけ（合成データの動作確認用）。既定は空
-#   FREELLM_ALLOW_TAG      1 ならタグ指定のイメージも許す（ダイジェストを調べる初回の動作確認だけ）
 #   FREELLM_READY_SECS     起動を待つ秒数（既定 150）
 #
 # 出力（$GITHUB_ENV。無ければ標準出力）
@@ -61,11 +60,7 @@ if [ -z "${FREELLM_KEYS_JSON:-}" ] && [ -z "${FREELLM_ALLOW_KEYLESS:-}" ]; then
 fi
 
 if [[ ! "$image" =~ ^ghcr\.io/tashfeenahmed/freellmapi(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$ ]]; then
-  if [ "${FREELLM_ALLOW_TAG:-0}" = "1" ] && [[ "$image" =~ ^ghcr\.io/tashfeenahmed/freellmapi:[A-Za-z0-9._-]+$ ]]; then
-    echo "::notice::タグ指定のイメージで起動します（ダイジェスト確認用の動作確認のみ）"
-  else
-    fail "イメージがダイジェストで固定されていません"
-  fi
+  fail "イメージがダイジェストで固定されていません"
 fi
 
 for cmd in docker curl jq openssl python3; do

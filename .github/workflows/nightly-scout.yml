@@ -235,3 +235,4 @@ jobs:
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}
+      FREELLM_KEYS_JSON: ${{ secrets.FREELLM_KEYS_JSON }}

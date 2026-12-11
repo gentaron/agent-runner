@@ -26,7 +26,12 @@ mkdir -p "$RESULT_DIR"
 echo failed > "$RESULT_DIR/status"
 
 # 試す順番：指定モデル → 予備（重複は除く）
-mapfile -t chain < <( { echo "$MODEL"; [ -n "${MODELS_FILE:-}" ] && grep -vE '^\s*(#|$)' "$MODELS_FILE"; } | awk '!seen[$0]++' | head -n "$MAX_ATTEMPTS")
+# freellm/ のモデルは、このジョブで FreeLLMAPI が起動できたとき（FREELLM_READY=1）だけ使う
+only_ready() {
+  if [ "${FREELLM_READY:-0}" = "1" ]; then cat; else grep -v '^freellm/'; fi
+}
+mapfile -t chain < <( { echo "$MODEL"; [ -n "${MODELS_FILE:-}" ] && grep -vE '^\s*(#|$)' "$MODELS_FILE"; } | only_ready | awk '!seen[$0]++' | head -n "$MAX_ATTEMPTS")
+[ "${#chain[@]}" -gt 0 ] || { echo "0 | - | 失敗 | 0s | 試せるモデルがありません" >> "$RESULT_DIR/attempts.txt"; exit 0; }
 
 # 一時的なエラー（もう一度やれば通る可能性があるもの）
 transient='rate.?limit|429|too many requests|overloaded|503|502|504|timeout|timed out|ECONNRESET|ETIMEDOUT|socket hang up|fetch failed|temporarily|try again'

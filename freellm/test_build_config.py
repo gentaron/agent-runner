@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from build_config import ConfigError, KEYLESS_CHAT, build, main, parse_keys
+from build_config import ConfigError, KEYLESS, OPT_IN_OK, build, main, parse_keys
 
 PW = "x" * 32
 
@@ -16,7 +16,7 @@ class BuildConfigTest(unittest.TestCase):
     def test_empty_secret_keeps_every_keyless_provider_off(self):
         config, summary = build("", "", PW)
         rows = {k["platform"]: k for k in config["keys"]}
-        self.assertEqual(set(rows), set(KEYLESS_CHAT))
+        self.assertEqual(set(rows), set(KEYLESS))
         self.assertTrue(all(r["enabled"] is False for r in rows.values()))
         self.assertTrue(all("key" not in r for r in rows.values()))
         self.assertEqual(summary, {"keyed": [], "keyless_on": []})
@@ -45,8 +45,10 @@ class BuildConfigTest(unittest.TestCase):
         on = sorted(k["platform"] for k in config["keys"] if k.get("enabled"))
         self.assertEqual(on, ["kilo", "ovh"])
         self.assertEqual(summary["keyless_on"], ["kilo", "ovh"])
-        with self.assertRaises(ConfigError):
-            build("", "groq", PW)
+        for refused in ("groq", "aihorde", "hfspaces", "parallel"):
+            with self.subTest(refused=refused), self.assertRaises(ConfigError):
+                build("", refused, PW)
+        self.assertEqual(set(OPT_IN_OK), {"kilo", "ovh"})
 
     def test_paid_and_redirecting_features_are_refused(self):
         for raw in (

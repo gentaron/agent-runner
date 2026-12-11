@@ -7,5 +7,24 @@
     "webfetch": "deny",
     "websearch": "deny",
     "external_directory": "deny"
+  },
+  "provider": {
+    "freellm": {
+      "name": "FreeLLMAPI (job-local free-tier router)",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "http://127.0.0.1:3001/v1",
+        "apiKey": "{env:FREELLM_API_KEY}"
+      },
+      "models": {
+        "auto": {
+          "name": "FreeLLMAPI auto (balanced routing with failover)",
+          "limit": {
+            "context": 131072,
+            "output": 8192
+          }
+        }
+      }
+    }
   }
 }
