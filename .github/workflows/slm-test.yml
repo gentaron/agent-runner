@@ -4,6 +4,11 @@ name: slm-test
 on:
   push:
     branches: [slm-lab]
+  pull_request:
+    paths:
+      - 'slm/risk_questions.json'
+      - 'slm/route.sh'
+      - 'slm/testset.txt'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +41,7 @@ jobs:
         run: python3 scout/catalog.py allowed-repos.txt scout/repos.txt > "$RUNNER_TEMP/catalog.txt"
       - name: Route test set
         env:
+          ROUTE_DIAGNOSTICS: '1'
           ROUTER_CATALOG: ${{ runner.temp }}/catalog.txt
         run: |
           ok=0; n=0

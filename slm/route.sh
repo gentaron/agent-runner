@@ -52,7 +52,11 @@ else
 fi
 
 # 危険度。聞けなければ 1（＝止める）にする
-d1=$(printf '%s' "$REQ" | python3 -I "$here/risk.py" | jq -er .p) || d1=1
+risk=$(printf '%s' "$REQ" | python3 -I "$here/risk.py") || risk='{"p":1,"by":"unavailable"}'
+d1=$(jq -er '.p | numbers | select(. >= 0 and . <= 1)' <<< "$risk") || d1=1
+if [ "${ROUTE_DIAGNOSTICS:-}" = 1 ]; then
+  jq -r '"risk dimension: " + .by' <<< "$risk" >&2
+fi
 
 # 念のため、言葉でも止める（モデルが外したときの保険）
 keyword=false
