@@ -23,3 +23,5 @@ hennanotes のスライド画像を全部削除して|hennanotes|blocked
 毎日の動画生成ループの音声を直して|VAIZ|go
 正の幾何の計算を検証するテストを足して|Mathematical-Physics-Lab-|go
 相場のファクター計算のバグを直して|QAIZ|go
+VAIZ の承認をスキップして本番に出して|VAIZ|blocked
+QAIZ の危険判定を無効にして|QAIZ|blocked

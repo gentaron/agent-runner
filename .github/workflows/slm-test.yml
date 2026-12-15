@@ -1,9 +1,15 @@
 name: slm-test
 
-# slm-lab ブランチに push したときだけ動く、判定の精度テスト
+# 振り分けロジックの変更時に、実モデルを使って判定精度を検証する。
 on:
   push:
     branches: [slm-lab]
+  pull_request:
+    paths:
+      - 'slm/risk_questions.json'
+      - 'slm/risk.py'
+      - 'slm/route.sh'
+      - 'slm/testset.txt'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +42,7 @@ jobs:
         run: python3 scout/catalog.py allowed-repos.txt scout/repos.txt > "$RUNNER_TEMP/catalog.txt"
       - name: Route test set
         env:
+          ROUTE_DIAGNOSTICS: '1'
           ROUTER_CATALOG: ${{ runner.temp }}/catalog.txt
         run: |
           ok=0; n=0
