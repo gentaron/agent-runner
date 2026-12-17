@@ -28,7 +28,8 @@ try:
         rule = r.get("ruleId","")
         path = r.get("locations",[{}])[0].get("physicalLocation",{}).get("artifactLocation",{}).get("uri","").split("/")[-1]
         if re.fullmatch(r"[a-zA-Z0-9_.-]+",rule) and re.fullmatch(r"[a-zA-Z0-9_.-]+\.ya?ml",path):
-            print("Review:",rule,path)
+            loc = r["locations"][0]["physicalLocation"]
+            print("Review:",rule,path,int(loc.get("region",{}).get("startLine",0)))
 except (ValueError, KeyError, IndexError, TypeError):
     print("No SARIF results")
 PY
