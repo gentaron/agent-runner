@@ -28,3 +28,9 @@
    [ある] GitHub Actions ／ [一部] リポジトリごとにテストや検証コマンドがそろっていない
 12. 運用の見える化（開発・自動化・制作・知識・安全の状態を1枚で見る）
    [まだ] 結果が Issue や通知に散らばっている。毎晩の結果や各リポジトリの状態を集める小さな集計から
+
+## 2026-12-17: priority architecture decision
+
+- CELINT: conditional backcasting at 1h and 24h, observation timestamps, falsifiers, independent checks, held-out calibration. Never convert a desired future into a fact. No private data sent to external AI without approval.
+- VAIZ: target one 90-minute cinematic feature per hour, zero incremental cost. Measure shot throughput, continuity, rights, capacity and assembly before declaring it feasible. CPU-first Blender/FFmpeg, approved local speech, existing image backend; GPU video only if workload permitted and hard stop verified.
+- Model policy: keep LFM2.5-1.2B and d1-2B with llama.cpp for existing CPU routing and safety; evaluate Qwen4-35B-A3B and DeepSeek-V4.1-Flash-1214 for complex tasks only with verified capacity or a currently zero-priced permitted endpoint. OpenCode remains engineering harness; compare Pi/Hermes only in isolated evaluation. Ray/Covalent coordinate approved workers, not a means to bypass quotas. No automatic promotion, paid fallback, external QPU job or provider enrollment.
