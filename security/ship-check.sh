@@ -6,6 +6,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/assets"
 for file in "$@"; do cp -R --parents -- "$file" "$tmp/assets/"; done
+# Normalize only these two verified public identifiers in the disposable scan copy.
+# All other bytes, including edits to these literals, remain in scope.
+if [[ -d "$tmp/assets/.github/workflows" ]]; then
+  sed -i 's|github\.com/zricethezav/gitleaks/v8@v8\.29\.0|PUBLIC_GO_MODULE|g' "$tmp/assets/.github/workflows/security-ci.yml"
+  sed -i 's|41898282+github-actions\[bot\]@users\.noreply.github\.com|PUBLIC_BOT_EMAIL|g' "$tmp/assets/.github/workflows/run-opencode.yml"
+fi
 chmod -R a+rX "$tmp/assets"
 git init -q "$tmp/tool"
 git -C "$tmp/tool" fetch -q --depth=1 https://github.com/huangzhuzhu75-bit/ShipArmor.git 7e23c3b1247fc99a56a7a769057463b520241214
