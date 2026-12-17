@@ -77,6 +77,43 @@ def gh_hot(cfg):
             for r in data.get("items", [])]
 
 
+def gh_oss(cfg):
+    """Find recent, explicitly licensed AI tooling beyond the overall star chart."""
+    groups = {
+        "inference": "topic:llm-inference",
+        "harness": "topic:ai-agent",
+        "media": "topic:text-to-speech",
+        "execution": "topic:distributed-computing",
+    }
+    since = (datetime.date.today() - datetime.timedelta(days=14)).isoformat()
+    headers = {"Accept": "application/vnd.github+json"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+    from urllib.parse import urlencode
+    out, seen, failures = [], set(), []
+    for group, topic in groups.items():
+        query = urlencode({"q": f"{topic} pushed:>={since} stars:>=30 archived:false", "sort":"updated", "per_page":5})
+        try:
+            data = json.loads(get("https://api.github.com/search/repositories?" + query, headers, timeout=10))
+        except Exception as exc:
+            failures.append(group)
+            print(f"OSS scout {group}: {type(exc).__name__}", file=sys.stderr)
+            continue
+        for r in data.get("items", []):
+            license_id = (r.get("license") or {}).get("spdx_id")
+            url = r.get("html_url", "")
+            if not license_id or license_id in ("NOASSERTION", "NONE") or url in seen:
+                continue
+            seen.add(url)
+            out.append({"source":"github-oss", "title":clean(r.get("full_name"),120),
+                        "url":url, "summary":clean(f"group={group}; reported license={license_id}; "
+                        f"stars={r.get('stargazers_count')}; {r.get('description')}; "
+                        "cost, model license, hardware and quality unverified", 500)})
+    if len(failures) == len(groups):
+        raise RuntimeError("all focused OSS queries failed")
+    return out
+
+
 def hn(cfg):
     c = cfg["hn_front_page"]
     data = json.loads(get(c["url"]))
@@ -94,7 +131,7 @@ def main():
     cfg = json.load(open(sys.argv[1]))
     seen = set(open(sys.argv[2]).read().split()) if len(sys.argv) > 2 and os.path.exists(sys.argv[2]) else set()
     items, stats = [], {}
-    for name, fn in [("hf-paper", hf_papers), ("hf-model", hf_models), ("github", gh_hot), ("hn", hn), ("writer", writer)]:
+    for name, fn in [("hf-paper", hf_papers), ("hf-model", hf_models), ("github", gh_hot), ("github-oss", gh_oss), ("hn", hn), ("writer", writer)]:
         try:
             got = [i for i in fn(cfg) if i["url"].startswith("https://")]
             fresh = [i for i in got if i["url"] not in seen]
