@@ -19,7 +19,20 @@ image=$(docker build -q "$tmp")
 scan() {
   timeout 120 docker run --rm --network none --read-only --cap-drop ALL --pids-limit 64 --memory 1g \
     --user 65534:65534 --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,size=32m \
-    -v "$tmp/assets:/assets:ro" "$image" "$@" >"$tmp/report" 2>&1 || { echo "ShipArmor $1 failed"; return 1; }
+    -v "$tmp/assets:/assets:ro" "$image" "$@" >"$tmp/report" 2>&1 || { echo "ShipArmor $1 failed";
+    python3 - "$tmp/report" <<'PY'
+import json, sys, re
+try:
+    results = json.load(open(sys.argv[1]))["runs"][0]["results"]
+    for r in results[:12]:
+        rule = r.get("ruleId","")
+        path = r.get("locations",[{}])[0].get("physicalLocation",{}).get("artifactLocation",{}).get("uri","").split("/")[-1]
+        if re.fullmatch(r"[a-zA-Z0-9_.-]+",rule) and re.fullmatch(r"[a-zA-Z0-9_.-]+\.ya?ml",path):
+            print("Review:",rule,path)
+except (ValueError, KeyError, IndexError, TypeError):
+    print("No SARIF results")
+PY
+    return 1; }
   test -s "$tmp/report"
   echo "ShipArmor $1 complete"
 }
