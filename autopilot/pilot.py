@@ -35,7 +35,7 @@ CONFIG = ".autopilot.json"
 MAX_EDITS, MAX_CHANGED_LINES, MERGE_LINES = 6, 300, 80
 MAX_ATTEMPTS, MAX_OPEN = 2, 3
 # Groq 無料枠は 1 分 8,000 トークン。入力と出力の合計をこの中に収める
-PROMPT_TOKENS, ANSWER_TOKENS, LOCAL_ANSWER_TOKENS = 4600, 2600, 3500
+PROMPT_TOKENS, REQUEST_TOKENS, MAX_ANSWER_TOKENS, LOCAL_ANSWER_TOKENS = 4600, 7600, 4000, 3500
 LOCAL_URL = "http://127.0.0.1:8082/v1/chat/completions"
 ALWAYS_DENY = (
     CONFIG, "autopilot/*", "security/*", ".circleci/*", "SECURITY.md", "AGENTS.md", "CLAUDE.md",
@@ -43,8 +43,9 @@ ALWAYS_DENY = (
     "*requirements*.txt", "*package.json", "*package-lock.json", "*vercel.json", "*Dockerfile*",
 )
 SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["summary", "edits", "test"],
+    "type": "object", "additionalProperties": False, "required": ["plan", "summary", "edits", "test"],
     "properties": {
+        "plan": {"type": "string"},
         "summary": {"type": "string"},
         "edits": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["path", "find", "replace"],
@@ -341,11 +342,13 @@ def build_prompt(target, task, cfg, feedback):
     fixed = [
         "あなたは慎重なソフトウェア技術者。次の作業を、最小限の変更で行う。",
         "作業:\n" + task["text"],
-        "答えは JSON だけ: {\"summary\": 日本語で何をなぜ変えたか, \"edits\": [{\"path\", \"find\", \"replace\"}], "
+        "答えは JSON だけ: {\"plan\": 原因と直し方。例の入力を新しいコードで1行ずつたどって結果を確かめる（500字まで）, \"summary\": 日本語で何をなぜ変えたか, \"edits\": [{\"path\", \"find\", \"replace\"}], "
         "\"test\": 新しいテストファイルの全文}",
         "決まり:\n"
         "- find は元のファイルの連続した部分をそのまま写す。ファイル内で1か所だけに一致する長さにする。新規ファイルは find を空にする\n"
         "- test は、変更前のコードでは失敗し、変更後は通るテスト。置き場所は %s。通信しない\n"
+        "- test で確かめるのは、作業に書かれた例と、直した不具合そのものだけ。推測で難しい例を足さない\n"
+        "- 考えた過程はコードのコメントに書かない。plan に書く\n"
         "- 既存テスト、CI、依存の追加、安全装置は変えない。検査を弱めて通さない\n"
         "- 直せない、直すべきでないなら edits を空にして理由を summary に書く"
         % new_test_path(task, cfg),
@@ -492,7 +495,7 @@ def ask(where, prompt, round_no, send=chat):
         label = "%s:%s" % (provider, m["model"])
         body = {"model": m["model"], "messages": [{"role": "user", "content": prompt}], "temperature": 0.2,
                 "max_completion_tokens" if provider == "groq" else "max_tokens":
-                LOCAL_ANSWER_TOKENS if provider == "local" else ANSWER_TOKENS, **m["extra"]}
+                LOCAL_ANSWER_TOKENS if provider == "local" else min(MAX_ANSWER_TOKENS, REQUEST_TOKENS - tokens(prompt)), **m["extra"]}
         if provider != "local":
             # gpt-oss は、決めた形の JSON 以外を書けないようにできる（Groq の strict モード）
             body["response_format"] = {"type": "json_schema", "json_schema": {
