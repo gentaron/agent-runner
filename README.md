@@ -46,6 +46,10 @@ README の誤字を直して
 OpenCode に渡す依頼文の末尾に、開発の判断基準を毎回添える（`judge/preflight.mjs`）。中身は `gentaron/development-reference-mcp` の書き出しで、通信もトークンも使わない。
 OpenCode は外部のモデルなので、非公開リポジトリを出典とするカードは外してある。直すときは gvkwhwmcp 側を直し、`node scripts/export_bundle.js ../agent-runner/judge --public-only` で書き出し直す。
 
+## 自走アップデート（autopilot/）
+
+落ちた CI、`autopilot` ラベルの Issue、ファイルの点検から毎晩1つ選び、無料 API か CPU のモデルが直して、テストで確かめた変更だけを PR にする。ほかのリポジトリからも呼べる。詳しくは [autopilot/README.md](autopilot/README.md)。
+
 ## 夜間スカウト（毎晩 02:13 マレーシア時間）
 
 `nightly-scout` が毎晩、世界の新着（Hugging Face の論文と急上昇モデル、GitHub の新着人気リポジトリ、Hacker News、登録した書き手の RSS）を集め、

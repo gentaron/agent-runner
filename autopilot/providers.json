@@ -1,0 +1,10 @@
+{
+  "groq": [
+    {"model": "qwen/qwen3.8-27b", "extra": {"reasoning_effort": "none"}},
+    {"model": "openai/gpt-oss-120b", "extra": {"reasoning_effort": "low"}},
+    {"model": "openai/gpt-oss-20b", "extra": {"reasoning_effort": "low"}}
+  ],
+  "openrouter": [
+    {"model": "openrouter/free", "extra": {"provider": {"max_price": {"prompt": 0, "completion": 0, "request": 0, "image": 0}, "data_collection": "deny"}}}
+  ]
+}

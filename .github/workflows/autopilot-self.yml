@@ -1,0 +1,45 @@
+name: autopilot-self
+
+# このリポジトリ自身の自走アップデート。毎晩 04:41（マレーシア時間）と、Issue に autopilot ラベルを付けたとき
+on:
+  schedule:
+    - cron: '41 20 * * *'
+  issues:
+    types: [labeled]
+  # 自走の仕組みを変える PR では、書き込みなしで最後まで通す
+  pull_request:
+    paths: ['autopilot/**', '.github/workflows/autopilot*.yml', 'slm/start-models.sh']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: PR も記録も作らず、結果をログに出すだけ
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autopilot
+  cancel-in-progress: false
+
+jobs:
+  autopilot:
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'autopilot' && github.event.issue.user.login == github.repository_owner)
+      || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/autopilot.yml
+    with:
+      engine_ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      external: true
+      automerge: ${{ vars.AUTOPILOT_AUTOMERGE == 'true' }}
+      dry_run: ${{ github.event_name == 'pull_request' || inputs.dry_run || false }}
+    secrets:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
