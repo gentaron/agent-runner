@@ -46,7 +46,7 @@ SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["summary", "edits", "test"],
     "properties": {
         "summary": {"type": "string"},
-        "edits": {"type": "array", "maxItems": MAX_EDITS, "items": {
+        "edits": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["path", "find", "replace"],
             "properties": {k: {"type": "string"} for k in ("path", "find", "replace")}}},
         "test": {"type": "string"}},
@@ -456,6 +456,14 @@ def candidates(where, round_no):
     return rows[shift:] + rows[:shift]
 
 
+def error_code(error):
+    """エラーの種類だけを取り出す（本文には送った内容が入ることがあるので出さない）。"""
+    try:
+        return re.sub(r"[^\w-]", "", str(json.load(error)["error"]["code"]))[:60]
+    except Exception:
+        return ""
+
+
 def ask(where, prompt, round_no, send=chat):
     """使えるモデルから答えを1つもらう。→ (答え, モデル名)。どれも使えなければ (None, 理由)。"""
     reason = "モデルから使える答えが返らなかった"
@@ -465,7 +473,9 @@ def ask(where, prompt, round_no, send=chat):
                 "max_completion_tokens" if provider == "groq" else "max_tokens":
                 LOCAL_ANSWER_TOKENS if provider == "local" else ANSWER_TOKENS, **m["extra"]}
         if provider != "local":
-            body["response_format"] = {"type": "json_object"}
+            # gpt-oss は、決めた形の JSON 以外を書けないようにできる（Groq の strict モード）
+            body["response_format"] = {"type": "json_schema", "json_schema": {
+                "name": "patch", "strict": True, "schema": SCHEMA}} if "gpt-oss" in label else {"type": "json_object"}
         try:
             d = send(url, key, body)
             if provider == "openrouter" and d["usage"]["cost"] != 0:
@@ -476,7 +486,7 @@ def ask(where, prompt, round_no, send=chat):
             print("model: %s" % label)
             return answer, label
         except urllib.error.HTTPError as e:
-            print("%s: HTTP %d" % (label, e.code))
+            print("%s: HTTP %d %s" % (label, e.code, error_code(e)))
         except (Reject, KeyError, IndexError, TypeError, ValueError, OSError) as e:
             print("%s: %s" % (label, e if isinstance(e, Reject) else type(e).__name__))
             if isinstance(e, Reject):
@@ -681,7 +691,7 @@ def publish(target, out):
     if os.environ.get("PROVEN") != "true" or not risk < 0.3:
         reason = "証拠を作れなかった" if os.environ.get("PROVEN") != "true" else "危険判定で停止（%.2f）" % risk
         why = (out / "feedback.txt").read_text(encoding="utf-8")[:160] if (out / "feedback.txt").is_file() else ""
-        result = plain(reason + " " + why)
+        result = plain(why if why.startswith("変更不要") else reason + " " + why)
         if not dry:
             record(repo, task, result)
         emit(result=result)
