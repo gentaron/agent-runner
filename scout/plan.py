@@ -29,8 +29,8 @@ LABEL = {"hf-paper": "論文", "hf-model": "公開モデル", "github-oss": "OSS
 def prompt(items_path):
     data = json.load(open(items_path))
     order = list(LABEL)
-    items = sorted(data["items"], key=lambda i: order.index(i["source"]))
-    lines = ["- %s [%s] %s — %s" % (i["id"], LABEL[i["source"]], i["title"], i["summary"]) for i in items]
+    items = sorted(data["items"], key=lambda i: order.index(i["source"]) if i["source"] in order else len(order))
+    lines = ["- %s [%s] %s — %s" % (i["id"], LABEL.get(i["source"], i["source"]), i["title"], i["summary"]) for i in items]
     text = open(os.path.join(HERE, "plan-prompt.txt"), encoding="utf-8").read()
     bp = os.path.join(HERE, "blueprint.md")
     text = text.replace("__BLUEPRINT__", open(bp, encoding="utf-8").read().strip()[:6000] if os.path.exists(bp) else "（なし）")
