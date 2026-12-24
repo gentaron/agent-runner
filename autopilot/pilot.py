@@ -491,7 +491,8 @@ def propose(target, out, where):
     answer, model = ask(where, build_prompt(target, task, cfg, feedback), round_no - 1)
     if answer is None:
         # 外部が全滅なら、呼び出し側がローカルモデルに切り替える
-        (out / "feedback.txt").write_text((feedback + "\n" + model).strip(), encoding="utf-8")
+        if where == "local":
+            (out / "feedback.txt").write_text((feedback + "\n" + model).strip(), encoding="utf-8")
         emit(answered="false", state="no-answer")
         return
     try:
