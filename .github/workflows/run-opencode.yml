@@ -58,7 +58,7 @@ jobs:
         run: echo "name=opencode-result-$(openssl rand -hex 6)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout hub
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: hub
           persist-credentials: false
@@ -75,7 +75,7 @@ jobs:
 
       # 読むだけ。このジョブの GITHUB_TOKEN は読み取り専用で、作業フォルダにも残さない
       - name: Checkout target (read only)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.repo }}
           path: target
@@ -181,7 +181,7 @@ jobs:
       # 記録を書くスクリプトはハブ側のもの（対象リポジトリの中身は実行しない）
       - name: Checkout hub (for the log writer)
         if: steps.check.outputs.state == 'ok'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: hub
           persist-credentials: false
@@ -193,7 +193,7 @@ jobs:
 
       - name: Checkout target (for publishing)
         if: steps.check.outputs.state == 'ok'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.repo }}
           token: ${{ secrets.TARGET_TOKEN }}
