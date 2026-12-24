@@ -123,7 +123,14 @@ class Models(unittest.TestCase):
 
     def test_no_keys_means_no_external_call(self):
         with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertIsNone(pilot.ask("external", "p", 0, lambda *a: self.fail("called")))
+            self.assertIsNone(pilot.ask("external", "p", 0, lambda *a: self.fail("called"))[0])
+
+    def test_cut_off_answer_explains_itself_to_the_next_round(self):
+        cut = {"choices": [{"finish_reason": "length", "message": {"content": '{"summary": "'}}]}
+        with contextlib.redirect_stdout(io.StringIO()):
+            answer, reason = pilot.ask("local", "p", 0, lambda *a: cut)
+        self.assertIsNone(answer)
+        self.assertIn("途中で切れた", reason)
 
     def test_paid_answer_stops_everything(self):
         paid = {**self.REPLY, "usage": {"cost": 0.01}}

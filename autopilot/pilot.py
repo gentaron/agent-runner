@@ -35,7 +35,7 @@ CONFIG = ".autopilot.json"
 MAX_EDITS, MAX_CHANGED_LINES, MERGE_LINES = 6, 300, 80
 MAX_ATTEMPTS, MAX_OPEN = 2, 3
 # Groq 無料枠は 1 分 8,000 トークン。入力と出力の合計をこの中に収める
-PROMPT_TOKENS, ANSWER_TOKENS = 4600, 2600
+PROMPT_TOKENS, ANSWER_TOKENS, LOCAL_ANSWER_TOKENS = 4600, 2600, 3500
 LOCAL_URL = "http://127.0.0.1:8082/v1/chat/completions"
 ALWAYS_DENY = (
     CONFIG, "autopilot/*", "security/*", ".circleci/*", "SECURITY.md", "AGENTS.md", "CLAUDE.md",
@@ -435,7 +435,7 @@ def chat(url, key, body):
     if key:
         headers["Authorization"] = "Bearer " + key
     request = urllib.request.Request(url, json.dumps(body).encode(), headers)
-    with urllib.request.urlopen(request, timeout=90 if key else 1500) as r:
+    with urllib.request.urlopen(request, timeout=90 if key else 2400) as r:
         return json.load(r)
 
 
@@ -456,25 +456,31 @@ def candidates(where, round_no):
 
 
 def ask(where, prompt, round_no, send=chat):
-    """使えるモデルから答えを1つもらう。→ (答え, モデル名)。どれも使えなければ None。"""
+    """使えるモデルから答えを1つもらう。→ (答え, モデル名)。どれも使えなければ (None, 理由)。"""
+    reason = "モデルから使える答えが返らなかった"
     for provider, m, url, key in candidates(where, round_no):
         label = "%s:%s" % (provider, m["model"])
         body = {"model": m["model"], "messages": [{"role": "user", "content": prompt}], "temperature": 0.2,
-                "max_completion_tokens" if provider == "groq" else "max_tokens": ANSWER_TOKENS, **m["extra"]}
+                "max_completion_tokens" if provider == "groq" else "max_tokens":
+                LOCAL_ANSWER_TOKENS if provider == "local" else ANSWER_TOKENS, **m["extra"]}
         if provider != "local":
             body["response_format"] = {"type": "json_object"}
         try:
             d = send(url, key, body)
             if provider == "openrouter" and d["usage"]["cost"] != 0:
                 raise SystemExit("OpenRouter が費用を報告したので停止")
+            if d["choices"][0].get("finish_reason") == "length":
+                raise Reject("答えが長すぎて途中で切れた。変更もテストも短くする")
             answer = parse_answer(d["choices"][0]["message"]["content"])
             print("model: %s" % label)
             return answer, label
         except urllib.error.HTTPError as e:
             print("%s: HTTP %d" % (label, e.code))
         except (Reject, KeyError, IndexError, TypeError, ValueError, OSError) as e:
-            print("%s: %s" % (label, type(e).__name__))
-    return None
+            print("%s: %s" % (label, e if isinstance(e, Reject) else type(e).__name__))
+            if isinstance(e, Reject):
+                reason = str(e)
+    return None, reason
 
 
 def propose(target, out, where):
@@ -482,13 +488,12 @@ def propose(target, out, where):
     task = read_json(out / "task.json")
     feedback = (out / "feedback.txt").read_text(encoding="utf-8") if (out / "feedback.txt").is_file() else ""
     round_no = int(os.environ.get("ROUND", "1"))
-    result = ask(where, build_prompt(target, task, cfg, feedback), round_no - 1)
-    if result is None:
+    answer, model = ask(where, build_prompt(target, task, cfg, feedback), round_no - 1)
+    if answer is None:
         # 外部が全滅なら、呼び出し側がローカルモデルに切り替える
-        (out / "feedback.txt").write_text(feedback or "モデルから使える答えが返らなかった", encoding="utf-8")
+        (out / "feedback.txt").write_text((feedback + "\n" + model).strip(), encoding="utf-8")
         emit(answered="false", state="no-answer")
         return
-    answer, model = result
     try:
         apply_answer(target, answer, task, cfg)
         export(target, out)
