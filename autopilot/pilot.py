@@ -83,6 +83,11 @@ def emit(**values):
                 f.write(line + "\n")
 
 
+def show(text):
+    """AI が書いた文をログに出す。行頭に印を付け、Actions への命令（::…）として読まれないようにする。"""
+    print("\n".join("| " + line for line in text.splitlines()))
+
+
 def git(target, *args, data=None):
     p = subprocess.run(["git", "-C", str(target), *args], input=data, capture_output=True)
     if p.returncode:
@@ -490,8 +495,9 @@ def propose(target, out, where):
         write_json(out / "meta.json", {"model": model, "summary": answer["summary"][:1500], "round": round_no})
         check_patch(out, cfg, task)
         gate.check_material(answer["summary"])
+        show(answer["summary"] + "\n\n" + (out / "changes.patch").read_text(encoding="utf-8"))
     except (Reject, gate.PolicyError) as e:
-        print("不採用: %s" % e)
+        show("不採用: %s" % e)
         (out / "changes.patch").unlink(missing_ok=True)
         (out / "feedback.txt").write_text(str(e)[:1800], encoding="utf-8")
         # 点検で「問題なし」なら終わり。頼まれた作業や CI の失敗なら、別のモデルにも聞く
@@ -595,7 +601,7 @@ def verify(target, out):
 
         evidence = prove(suite, "before", "with_test", "after")
     except (Reject, gate.PolicyError) as e:
-        print("証拠なし: %s" % e)
+        show("証拠なし: %s" % e)
         (out / "feedback.txt").write_text(str(e)[:1800], encoding="utf-8")
         emit(ok="false")
         return
@@ -677,7 +683,7 @@ def publish(target, out):
         "この PR では通常の CI が自動で始まりません。上の証拠は PR を作る前に取ったものです。"])
     if dry:
         emit(result="試運転: " + title)
-        print(body + "\n\n" + patch.decode(errors="replace"))
+        show(body + "\n\n" + patch.decode(errors="replace"))
         return
     sha = commit_files(target, repo, task, paths, title + "\n\n" + evidence["proof"])
     branch = "autopilot/" + task["id"]

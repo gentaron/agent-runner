@@ -1,4 +1,6 @@
+import base64
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -176,6 +178,66 @@ class Planning(Case):
         prompt = pilot.build_prompt(self.repo, task, CFG, "理由" * 2000)
         self.assertLess(pilot.tokens(prompt), pilot.PROMPT_TOKENS + 500)
         self.assertIn("値2999 = 2999", prompt)
+
+
+class Publish(Case):
+    """検証済みの成果を、GitHub の代役に向けて公開する。"""
+
+    def publish(self, pr_error=None, **env):
+        pilot.git(self.repo, "reset", "-q", "--hard")
+        base = pilot.git(self.repo, "rev-parse", "HEAD").decode().strip()
+        task = {**TASK, "base": base}
+        pilot.apply_answer(self.repo, GOOD, task, CFG)
+        pilot.export(self.repo, self.out)
+        pilot.git(self.repo, "reset", "-q", "--hard")
+        pilot.write_json(self.out / "task.json", task)
+        pilot.write_json(self.out / "meta.json", {"model": "m", "summary": "直した @x", "round": 1})
+        pilot.write_json(self.out / "evidence.json",
+                         {"proof": "p", "tests_before": 1, "tests_after": 2, "changed_lines": 3})
+        calls = []
+
+        def api(path, method="GET", body=None, raw=False):
+            calls.append((method, path.split("gentaron/r/")[1], body))
+            if path.endswith("/pulls") and pr_error:
+                raise urllib.error.HTTPError(path, pr_error, "", {}, None)
+            if method == "GET" and "issues?" in path:
+                return []
+            return {"sha": "s%d" % len(calls), "tree": {"sha": "t"}, "number": 7, "html_url": "https://pr/7"}
+        env = {"REPO": "gentaron/r", "BRANCH": "main", "PROVEN": "true", "RISK": "0.1", "GITHUB_OUTPUT": "",
+               "PATCH_SHA": hashlib.sha256((self.out / "changes.patch").read_bytes()).hexdigest(), **env}
+        with mock.patch.dict(os.environ, env), mock.patch.object(pilot, "api", api):
+            pilot.publish(self.repo, self.out)
+        return calls, [c for c in calls if c[0] != "GET"]
+
+    def test_proven_change_becomes_a_pull_request_and_a_record(self):
+        _, writes = self.publish()
+        self.assertEqual([w[1] for w in writes],
+                         ["git/blobs", "git/blobs", "git/trees", "git/commits", "git/refs", "pulls", "issues"])
+        blobs = [base64.b64decode(w[2]["content"]).decode() for w in writes[:2]]
+        self.assertIn("def f():\n    return 2\n", blobs)
+        self.assertEqual(writes[4][2]["ref"], "refs/heads/autopilot/goal-x")
+        self.assertNotIn("@x", writes[5][2]["body"])
+        self.assertIn("https://pr/7", writes[6][2]["body"])
+
+    def test_risky_or_unproven_change_only_leaves_a_record(self):
+        for env in ({"RISK": "0.3"}, {"RISK": ""}, {"PROVEN": "false"}):
+            with self.subTest(env):
+                self.assertEqual([w[1] for w in self.publish(**env)[1]], ["issues"])
+
+    def test_dry_run_writes_nothing(self):
+        for env in ({}, {"RISK": "0.9"}):
+            self.assertEqual(self.publish(DRY_RUN="true", **env)[1], [])
+
+    def test_blocked_pull_request_keeps_the_branch_link(self):
+        _, writes = self.publish(pr_error=403)
+        self.assertIn("compare/autopilot/goal-x", writes[-1][2]["body"])
+
+    def test_swapped_patch_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.publish(PATCH_SHA="0" * 64)
+
+    def test_merge_only_with_the_switch(self):
+        self.assertIn("pulls/7/merge", [w[1] for w in self.publish(AUTOMERGE="true")[1]])
 
 
 class Publishing(unittest.TestCase):
