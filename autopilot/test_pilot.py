@@ -164,6 +164,8 @@ class Planning(Case):
 
     def test_explore_skips_until_the_file_changes(self):
         cfg = {**CFG, "explore": ["src/*"]}
+        self.assertEqual(list(pilot.explore_tasks(self.repo, pilot.tracked(self.repo), cfg)), [])  # 小さすぎる
+        (self.repo / "src/a.py").write_text("x = 1\n" * 100)
         one = [t["id"] for t in pilot.explore_tasks(self.repo, pilot.tracked(self.repo), cfg)]
         self.assertEqual(len(one), 1)
         self.assertTrue(one[0].startswith("explore-src-a-py-"))

@@ -220,7 +220,8 @@ def goal_tasks(files, cfg):
 
 def explore_tasks(target, files, cfg):
     """直すものがない夜は、1ファイルずつ点検する。中身が変わるまで同じファイルは見ない。"""
-    pool = [f for f in files if matches(f, cfg.get("explore", [])) and editable(f, cfg)]
+    pool = [f for f in files if matches(f, cfg.get("explore", [])) and editable(f, cfg)
+            and (Path(target) / f).stat().st_size > 400]
     if pool:
         turn = int(time.time() // 86400) % len(pool)
         for f in pool[turn:] + pool[:turn]:
