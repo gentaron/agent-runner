@@ -342,7 +342,7 @@ def build_prompt(target, task, cfg, feedback):
         sample_test(target, task["focus"], cfg),
     ]
     if feedback:
-        fixed.append("前回の案は通らなかった。理由:\n" + feedback[-1800:])
+        fixed.append("前回の案は通らなかった。同じ間違いを避ける。理由:\n" + feedback[:2600])
     room = PROMPT_TOKENS - sum(map(tokens, fixed))
     each = max(300, room // max(1, len(task["focus"])))
     shown = ["ファイル %s:\n<<<\n%s\n>>>" % (f, excerpt((Path(target) / f).read_text(encoding="utf-8"), n, each))
@@ -391,7 +391,8 @@ def apply_answer(target, answer, task, cfg):
             continue
         old = staged.get(path, file.read_text(encoding="utf-8"))
         if not e["find"] or old.count(e["find"]) != 1:
-            raise Reject("%s の find が %d か所に一致（1か所だけにする）" % (path, old.count(e["find"]) if e["find"] else 0))
+            raise Reject("%s の find が %d か所に一致（1か所だけにする）: %s"
+                         % (path, old.count(e["find"]) if e["find"] else 0, e["find"][:200]))
         staged[path] = old.replace(e["find"], e["replace"])
     test = new_test_path(task, cfg)
     if not answer["test"].strip() or test in known:
@@ -483,34 +484,49 @@ def ask(where, prompt, round_no, send=chat):
     return None, reason
 
 
+def write_feedback(out, reason, test=None):
+    """次のモデルに渡す文。落ちた理由と、落ちた案のコード部分（テストは長いので除く）。"""
+    text, patch = str(reason)[:1300], Path(out) / "changes.patch"
+    if test and patch.is_file():
+        parts = re.split(r"(?=^diff --git )", patch.read_text(encoding="utf-8"), flags=re.M)
+        code = "".join(x for x in parts if x and " b/%s\n" % test not in x)
+        text += "\n\n落ちた案のコード:\n" + code[:1200]
+    (Path(out) / "feedback.txt").write_text(text, encoding="utf-8")
+
+
 def propose(target, out, where):
     out, cfg = Path(out), load_config(target)
-    task = read_json(out / "task.json")
-    feedback = (out / "feedback.txt").read_text(encoding="utf-8") if (out / "feedback.txt").is_file() else ""
+    task, saved = read_json(out / "task.json"), out / "feedback.txt"
     round_no = int(os.environ.get("ROUND", "1"))
-    answer, model = ask(where, build_prompt(target, task, cfg, feedback), round_no - 1)
-    if answer is None:
-        # 外部が全滅なら、呼び出し側がローカルモデルに切り替える
-        if where == "local":
-            (out / "feedback.txt").write_text((feedback + "\n" + model).strip(), encoding="utf-8")
-        emit(answered="false", state="no-answer")
-        return
-    try:
-        apply_answer(target, answer, task, cfg)
-        export(target, out)
-        write_json(out / "meta.json", {"model": model, "summary": answer["summary"][:1500], "round": round_no})
-        check_patch(out, cfg, task)
-        gate.check_material(answer["summary"])
-        show(answer["summary"] + "\n\n" + (out / "changes.patch").read_text(encoding="utf-8"))
-    except (Reject, gate.PolicyError) as e:
-        show("不採用: %s" % e)
-        (out / "changes.patch").unlink(missing_ok=True)
-        (out / "feedback.txt").write_text(str(e)[:1800], encoding="utf-8")
-        # 点検で「問題なし」なら終わり。頼まれた作業や CI の失敗なら、別のモデルにも聞く
-        clean = isinstance(e, Unneeded) and task["kind"] == "explore"
-        emit(answered="true", state="none" if clean else "rejected")
-        return
-    emit(answered="true", state="ok")
+    # 書式の間違いなど、動かす前に分かる失敗は、その場で次のモデルに直させる。遅い CPU では1回だけ
+    for attempt in range(3 if where == "external" else 1):
+        feedback = saved.read_text(encoding="utf-8") if saved.is_file() else ""
+        answer, model = ask(where, build_prompt(target, task, cfg, feedback), round_no - 1 + attempt)
+        if answer is None:
+            # 外部が全滅なら、呼び出し側がローカルモデルに切り替える
+            if where == "local":
+                write_feedback(out, (feedback + "\n" + model).strip())
+            emit(answered="false", state="no-answer")
+            return
+        try:
+            apply_answer(target, answer, task, cfg)
+            export(target, out)
+            write_json(out / "meta.json", {"model": model, "summary": answer["summary"][:1500], "round": round_no})
+            check_patch(out, cfg, task)
+            gate.check_material(answer["summary"])
+            show(answer["summary"] + "\n\n" + (out / "changes.patch").read_text(encoding="utf-8"))
+            emit(answered="true", state="ok")
+            return
+        except (Reject, gate.PolicyError) as e:
+            show("不採用: %s" % e)
+            write_feedback(out, e)
+            (out / "changes.patch").unlink(missing_ok=True)
+            git(target, "reset", "-q", "--hard")
+            # 点検で「問題なし」なら終わり。頼まれた作業や CI の失敗なら、別のモデルにも聞く
+            if isinstance(e, Unneeded) and task["kind"] == "explore":
+                emit(answered="true", state="none")
+                return
+    emit(answered="true", state="rejected")
 
 
 # ---------------------------------------------------------------- 証拠
@@ -608,7 +624,7 @@ def verify(target, out):
         evidence = prove(suite, "before", "with_test", "after")
     except (Reject, gate.PolicyError) as e:
         show("証拠なし: %s" % e)
-        (out / "feedback.txt").write_text(str(e)[:1800], encoding="utf-8")
+        write_feedback(out, e, new_test_path(task, cfg))
         emit(ok="false")
         return
     evidence["changed_lines"] = changed

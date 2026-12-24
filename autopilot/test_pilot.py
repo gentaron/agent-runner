@@ -171,6 +171,24 @@ class Planning(Case):
                 pilot.propose(self.repo, self.out, "external")
             self.assertEqual(emit.call_args.kwargs["state"], state)
 
+    def test_format_mistake_is_fixed_by_the_next_model_in_the_same_job(self):
+        pilot.write_json(self.out / "task.json", TASK)
+        bad = {**GOOD, "edits": [{"path": "src/a.py", "find": "return 9", "replace": "x"}]}
+        prompts = []
+
+        def ask(where, prompt, turn):
+            prompts.append(prompt)
+            return (bad, "m1") if turn == 0 else (GOOD, "m2")
+        with mock.patch.object(pilot, "ask", ask), mock.patch.object(pilot, "emit") as emit:
+            pilot.propose(self.repo, self.out, "external")
+        self.assertEqual((emit.call_args.kwargs["state"], len(prompts)), ("ok", 2))
+        self.assertIn("return 9", prompts[1])
+        # コンテナで落ちた案は、テストを除いて次のモデルに見せる
+        pilot.write_feedback(self.out, "落ちた理由", pilot.new_test_path(TASK, CFG))
+        text = (self.out / "feedback.txt").read_text()
+        self.assertIn("+    return 2", text)
+        self.assertNotIn("import unittest", text)
+
     def test_explore_skips_until_the_file_changes(self):
         cfg = {**CFG, "explore": ["src/*"]}
         self.assertEqual(list(pilot.explore_tasks(self.repo, pilot.tracked(self.repo), cfg)), [])  # 小さすぎる
