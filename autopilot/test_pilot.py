@@ -115,6 +115,27 @@ class Proof(unittest.TestCase):
         self.assertIsNone(pilot.count_tests("nothing"))
 
 
+class Heal(unittest.TestCase):
+    def tasks(self, changed):
+        def api(path, *_, **__):
+            if "/compare/" in path:
+                self.assertIn("/compare/abc...main", path)
+                return {"files": [{"filename": f} for f in changed]}
+            if path.endswith("/logs"):
+                return 'Traceback\n  File "/w/src/a.py", line 2, in f\nValueError: x'
+            if "/jobs" in path:
+                return {"jobs": [{"id": 5, "conclusion": "failure"}]}
+            return {"workflow_runs": [{"id": 1, "path": ".github/workflows/ci.yml", "event": "push",
+                                       "conclusion": "failure", "head_sha": "abc"}]}
+        with mock.patch.object(pilot, "api", api):
+            return [t["focus"] for t in pilot.heal_tasks("o/r", "main", ["src/a.py"], CFG)]
+
+    def test_failure_is_skipped_once_its_file_has_changed(self):
+        self.assertEqual(self.tasks([]), [{"src/a.py": [2]}])
+        self.assertEqual(self.tasks(["README.md"]), [{"src/a.py": [2]}])
+        self.assertEqual(self.tasks(["src/a.py"]), [])
+
+
 class Models(unittest.TestCase):
     REPLY = {"choices": [{"message": {"content": "```json\n" + json.dumps(GOOD) + "\n```"}}], "usage": {"cost": 0}}
 
