@@ -175,6 +175,12 @@ def mentioned(text, files):
     return {k: sorted(v) for k, v in found.items()}
 
 
+def touched_since(repo, sha, branch):
+    """その時点から今までに変わったファイル。"""
+    diff = api("repos/%s/compare/%s...%s" % (repo, sha, urllib.parse.quote(branch, safe="")))
+    return {f["filename"] for f in diff.get("files", [])}
+
+
 def heal_tasks(repo, branch, files, cfg):
     seen = set()
     runs = api("repos/%s/actions/runs?branch=%s&status=completed&per_page=60" % (repo, urllib.parse.quote(branch)))
@@ -192,6 +198,8 @@ def heal_tasks(repo, branch, files, cfg):
             focus = {f: n for f, n in mentioned(text, files).items() if editable(f, cfg)}
             if not focus:
                 continue  # 通信障害など、コードでは直せない失敗
+            if touched_since(repo, run["head_sha"], branch) & set(focus):
+                continue  # 失敗した後に、もう手が入っている。次の実行結果を待つ
             sig = hashlib.sha256(re.sub(r"\d+", "", text).encode()).hexdigest()[:8]
             yield {"id": "heal-%s-%s" % (slug(name), sig), "kind": "heal", "title": "CI「%s」の失敗を直す" % name,
                    "text": "このCIが失敗している。原因を直す。\nログ:\n" + text, "focus": focus}
