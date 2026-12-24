@@ -327,6 +327,16 @@ def sample_test(target, focus, cfg):
         files[0], excerpt((Path(target) / files[0]).read_text(encoding="utf-8"), [], 450))
 
 
+def load_hint(focus):
+    """import 文では読めない名前（ハイフン入り）の Python ファイルの読み込み方。"""
+    odd = [f for f in focus if f.endswith(".py") and not PurePosixPath(f).stem.isidentifier()]
+    return odd and (
+        "%s は名前にハイフンがあり import 文では読めない。テストではこう読み込む:\n"
+        "import importlib.util\n"
+        "spec = importlib.util.spec_from_file_location(\"target\", \"%s\")\n"
+        "target = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(target)" % (odd[0], odd[0]))
+
+
 def build_prompt(target, task, cfg, feedback):
     fixed = [
         "あなたは慎重なソフトウェア技術者。次の作業を、最小限の変更で行う。",
@@ -339,6 +349,7 @@ def build_prompt(target, task, cfg, feedback):
         "- 既存テスト、CI、依存の追加、安全装置は変えない。検査を弱めて通さない\n"
         "- 直せない、直すべきでないなら edits を空にして理由を summary に書く"
         % new_test_path(task, cfg),
+        load_hint(task["focus"]),
         sample_test(target, task["focus"], cfg),
     ]
     if feedback:
@@ -373,11 +384,16 @@ def apply_answer(target, answer, task, cfg):
     """検査しながら作業ツリーに反映する。1つでも違反があれば全体を通さない。"""
     if not answer["edits"]:
         raise Unneeded("変更不要と判断: " + answer["summary"][:300])
-    if len(answer["edits"]) > MAX_EDITS:
+    # 新しいテストを edits に書くモデルもある。test 欄が空ならそれを使い、あれば test 欄を優先する
+    test = new_test_path(task, cfg)
+    extra = [e for e in answer["edits"] if e["path"] == test]
+    edits = [e for e in answer["edits"] if e["path"] != test]
+    test_body = answer["test"] if answer["test"].strip() or not extra else extra[0]["replace"]
+    if len(edits) > MAX_EDITS:
         raise Reject("変更箇所が多すぎる")
     target = Path(target).resolve()
     known, staged = set(tracked(target)), {}
-    for e in answer["edits"]:
+    for e in edits:
         path = e["path"]
         if not editable(path, cfg):
             raise Reject("触ってはいけない場所: " + path[:120])
@@ -394,10 +410,15 @@ def apply_answer(target, answer, task, cfg):
             raise Reject("%s の find が %d か所に一致（1か所だけにする）: %s"
                          % (path, old.count(e["find"]) if e["find"] else 0, e["find"][:200]))
         staged[path] = old.replace(e["find"], e["replace"])
-    test = new_test_path(task, cfg)
-    if not answer["test"].strip() or test in known:
+    if not test_body.strip() or test in known:
         raise Reject("新しいテストがない")
-    staged[test] = answer["test"].rstrip() + "\n"
+    staged[test] = test_body.rstrip() + "\n"
+    for path, text in staged.items():
+        if path.endswith(".py"):
+            try:
+                compile(text, path, "exec", dont_inherit=True)  # 文法だけを見る。実行はしない
+            except (SyntaxError, ValueError) as e:
+                raise Reject("%s の文法が壊れる: %s（%s 行目）" % (path, e, getattr(e, "lineno", "?"))) from None
     for path, text in staged.items():
         (target / path).parent.mkdir(parents=True, exist_ok=True)
         (target / path).write_text(text, encoding="utf-8")

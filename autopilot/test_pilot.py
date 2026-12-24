@@ -72,6 +72,16 @@ class Boundary(Case):
         with self.assertRaisesRegex(pilot.Reject, "触ってはいけない"):
             pilot.check_patch(self.out, CFG, TASK)
 
+    def test_test_written_as_an_edit_is_accepted(self):
+        path = "src/test_auto_goal_x.py"
+        self.attempt(edits=GOOD["edits"] + [{"path": path, "find": "", "replace": "y = 1"}], test="")
+        self.assertEqual((self.repo / path).read_text(), "y = 1\n")
+
+    def test_broken_syntax_is_refused_before_running(self):
+        with self.assertRaisesRegex(pilot.Reject, "文法"):
+            self.attempt(edits=[{"path": "src/a.py", "find": "return 1", "replace": "return ("}])
+        self.assertIn("return 1", (self.repo / "src/a.py").read_text())
+
     def test_no_change_and_no_test_are_refused(self):
         for change in ({"edits": []}, {"test": " "}):
             with self.subTest(change), self.assertRaises(pilot.Reject):
@@ -196,6 +206,11 @@ class Planning(Case):
         one = [t["id"] for t in pilot.explore_tasks(self.repo, pilot.tracked(self.repo), cfg)]
         self.assertEqual(len(one), 1)
         self.assertTrue(one[0].startswith("explore-src-a-py-"))
+
+    def test_hyphenated_script_comes_with_a_loading_recipe(self):
+        hint = pilot.load_hint({"bin/write-agent-log.py": []})
+        self.assertIn('"bin/write-agent-log.py")', hint)
+        self.assertFalse(pilot.load_hint({"src/a.py": []}))
 
     def test_prompt_fits_the_free_limit(self):
         (self.repo / "src/a.py").write_text("".join("値%d = %d  # 長いファイル\n" % (i, i) for i in range(4000)))
