@@ -20,8 +20,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: autopilot
-  cancel-in-progress: false
+  group: autopilot-${{ github.head_ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # リハーサルは最新版だけでよい
 
 jobs:
   autopilot:
