@@ -1,0 +1,16 @@
+{
+  "image": "python:3.12",
+  "setup": "",
+  "test": "python -m unittest discover -s bin -p 'test_*.py' && python -m unittest discover -s scout -p 'test_*.py' && python -m unittest discover -s slm -p 'test_*.py'",
+  "new_test": "{dir}/test_auto_{slug}.py",
+  "paths": ["scout/*.py", "slm/*.py", "bin/*.py"],
+  "deny": ["bin/security*", "slm/risk*", "scout/adoption_gate.py"],
+  "explore": ["scout/*.py", "slm/*.py", "bin/write-agent-log.py"],
+  "goals": [
+    {
+      "id": "agent-log-path-with-b",
+      "text": "parse_patch が、名前に「 b/」を含むファイルを読み違える。例: diff --git a/dir b/x.txt b/dir b/x.txt の正しい名前は dir b/x.txt。名前が変わっていない差分では a/ 側と b/ 側が同じ文字列になることを使って直す。名前が変わった差分の読み方は変えない",
+      "files": ["bin/write-agent-log.py"]
+    }
+  ]
+}

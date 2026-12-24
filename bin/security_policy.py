@@ -14,6 +14,9 @@ REQUIRED = (
     ".github/workflows/run-opencode.yml",
     ".github/workflows/security-ci.yml",
     "slm/route.sh",
+    "autopilot/pilot.py",
+    ".github/workflows/autopilot.yml",
+    ".github/workflows/autopilot-round.yml",
 )
 
 
@@ -51,6 +54,24 @@ def audit():
         issues.append("publish: token embedded in git remote URL")
     if "Enforce security boundary" not in work_segment:
         issues.append("work: patch security check missing")
+    issues += audit_autopilot((WORKFLOWS / "autopilot.yml").read_text(encoding="utf-8"),
+                              (WORKFLOWS / "autopilot-round.yml").read_text(encoding="utf-8"))
+    return issues
+
+
+def audit_autopilot(main, round_):
+    """自走アップデートの境界: 書き込みは publish だけ、AI が書いたコードは鍵のない verify だけで動く。"""
+    issues = []
+    before, sep, publish = main.partition("\n  publish:\n")
+    if not sep or re.search(r"(?m)^\s*[\w-]+:\s*write\s*$", before + round_):
+        issues.append("autopilot: write permission outside the publish job")
+    if re.search(r"start-models|pilot\.py (?:propose|verify)|secrets\.", publish):
+        issues.append("autopilot: publish must not run models or hold provider keys")
+    _, sep, verify = round_.partition("\n  verify:\n")
+    if not sep or re.search(r"secrets\.|github\.token|GH_TOKEN", verify):
+        issues.append("autopilot: credentials available where generated code runs")
+    if main.count("inputs.external && needs.plan.outputs.public == 'true'") != 3:
+        issues.append("autopilot: private code could reach an external API")
     return issues
 
 

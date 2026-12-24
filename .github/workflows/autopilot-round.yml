@@ -1,0 +1,134 @@
+name: autopilot-round
+
+# 自走アップデートの1回分。propose（AI が案を書く）と verify（証拠を確かめる）を別の機械に分ける。
+# AI が書いたコードが動くのは verify のコンテナの中だけで、そこには鍵も通信もない。
+on:
+  workflow_call:
+    inputs:
+      round: { type: string, required: true }
+      base: { type: string, required: true }
+      engine_ref: { type: string, required: true }
+      external: { type: boolean, required: true }
+    secrets:
+      GROQ_API_KEY: { required: false }
+      OPENROUTER_API_KEY: { required: false }
+    outputs:
+      ok: { value: "${{ jobs.verify.outputs.ok }}" }
+      state: { value: "${{ jobs.propose.outputs.state }}" }
+      sha: { value: "${{ jobs.verify.outputs.sha }}" }
+
+permissions:
+  contents: read
+
+env:
+  ROUND: ${{ inputs.round }}
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      state: ${{ steps.local.outputs.state || steps.external.outputs.state }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: gentaron/agent-runner
+          ref: ${{ inputs.engine_ref }}
+          path: engine
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.base }}
+          path: target
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: autopilot-task
+          path: out
+      # 前の回が落ちた理由を渡す。初回や、前の回が途中で止まったときは無い
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: inputs.round != '1'
+        continue-on-error: true
+        with:
+          name: autopilot-feedback
+          path: out
+
+      - name: Propose with free external APIs
+        id: external
+        if: inputs.external
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python3 -I engine/autopilot/pilot.py propose target out external
+
+      # 外部が使えない・使わせないときは、この機械の CPU だけで書く
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: steps.external.outputs.answered != 'true'
+        with:
+          path: /tmp/lc
+          key: llama-cpp-b12393-${{ runner.os }}-${{ runner.arch }}
+      - name: Start local coding model (CPU)
+        if: steps.external.outputs.answered != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODELS: coder
+        run: bash engine/slm/start-models.sh
+      - name: Propose with the local model
+        id: local
+        if: steps.external.outputs.answered != 'true'
+        run: python3 -I engine/autopilot/pilot.py propose target out local
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: (steps.local.outputs.state || steps.external.outputs.state) == 'ok'
+        with:
+          name: autopilot-patch-${{ inputs.round }}
+          path: out
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: (steps.local.outputs.state || steps.external.outputs.state) != 'ok'
+        with:
+          name: autopilot-feedback
+          overwrite: true
+          path: out/feedback.txt
+          retention-days: 7
+
+  verify:
+    needs: propose
+    if: needs.propose.outputs.state == 'ok'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      ok: ${{ steps.verify.outputs.ok }}
+      sha: ${{ steps.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: gentaron/agent-runner
+          ref: ${{ inputs.engine_ref }}
+          path: engine
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.base }}
+          path: target
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: autopilot-patch-${{ inputs.round }}
+          path: out
+      - name: Prove the change (no network, no credentials)
+        id: verify
+        run: python3 -I engine/autopilot/pilot.py verify target out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.verify.outputs.ok == 'true'
+        with:
+          name: autopilot-proof
+          path: out
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.verify.outputs.ok != 'true'
+        with:
+          name: autopilot-feedback
+          overwrite: true
+          path: out/feedback.txt
+          retention-days: 7
