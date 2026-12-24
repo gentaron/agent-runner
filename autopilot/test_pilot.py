@@ -199,6 +199,22 @@ class Planning(Case):
         self.assertIn("+    return 2", text)
         self.assertNotIn("import unittest", text)
 
+    def test_repeating_a_rejected_change_is_not_run_again(self):
+        pilot.write_json(self.out / "task.json", TASK)
+        other = {**GOOD, "edits": [{"path": "src/a.py", "find": "return 1", "replace": "return 3"}]}
+        self.attempt_and_fail()
+        with mock.patch.object(pilot, "ask", side_effect=[(GOOD, "m1"), (other, "m2")]), \
+                mock.patch.object(pilot, "emit") as emit:
+            pilot.propose(self.repo, self.out, "external")
+        self.assertEqual(emit.call_args.kwargs["state"], "ok")
+        self.assertIn("return 3", (self.out / "changes.patch").read_text())
+
+    def attempt_and_fail(self):
+        pilot.apply_answer(self.repo, GOOD, TASK, CFG)
+        pilot.export(self.repo, self.out)
+        pilot.write_feedback(self.out, "落ちた", pilot.new_test_path(TASK, CFG))
+        pilot.git(self.repo, "reset", "-q", "--hard")
+
     def test_explore_skips_until_the_file_changes(self):
         cfg = {**CFG, "explore": ["src/*"]}
         self.assertEqual(list(pilot.explore_tasks(self.repo, pilot.tracked(self.repo), cfg)), [])  # 小さすぎる

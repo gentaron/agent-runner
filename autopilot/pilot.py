@@ -518,13 +518,17 @@ def ask(where, prompt, round_no, send=chat):
     return None, reason
 
 
+def code_part(out, test):
+    """案のうちコードの部分。テストは長いので除く。"""
+    parts = re.split(r"(?=^diff --git )", (Path(out) / "changes.patch").read_text(encoding="utf-8"), flags=re.M)
+    return "".join(x for x in parts if x and " b/%s\n" % test not in x)[:1200]
+
+
 def write_feedback(out, reason, test=None):
-    """次のモデルに渡す文。落ちた理由と、落ちた案のコード部分（テストは長いので除く）。"""
-    text, patch = str(reason)[:1300], Path(out) / "changes.patch"
-    if test and patch.is_file():
-        parts = re.split(r"(?=^diff --git )", patch.read_text(encoding="utf-8"), flags=re.M)
-        code = "".join(x for x in parts if x and " b/%s\n" % test not in x)
-        text += "\n\n落ちた案のコード:\n" + code[:1200]
+    """次のモデルに渡す文。落ちた理由と、コンテナで落ちた案のコード。"""
+    text = str(reason)[:2500 if "落ちた案" in str(reason) else 1300]
+    if test and (Path(out) / "changes.patch").is_file():
+        text += "\n\n落ちた案のコード:\n" + code_part(out, test)
     (Path(out) / "feedback.txt").write_text(text, encoding="utf-8")
 
 
@@ -548,6 +552,8 @@ def propose(target, out, where):
             write_json(out / "meta.json", {"model": model, "summary": answer["summary"][:1500], "round": round_no})
             check_patch(out, cfg, task)
             gate.check_material(answer["summary"])
+            if code_part(out, new_test_path(task, cfg)) in feedback:
+                raise Reject("前に落ちた案と同じ。別の直し方にする。\n" + feedback)
             show(answer["summary"] + "\n\n" + (out / "changes.patch").read_text(encoding="utf-8"))
             emit(answered="true", state="ok")
             return
@@ -603,6 +609,8 @@ def run_suite(target, cfg, image):
             p = docker("run", "--rm", "--name", name, "--network", "none", "--cap-drop", "ALL",
                        "--security-opt", "no-new-privileges", "--pids-limit", "512", "--memory", "4g",
                        "--user", "%d:%d" % (os.getuid(), os.getgid()), "-e", "HOME=/tmp",
+                       *(x for k in ("AUTHOR", "COMMITTER") for x in (
+                           "-e", "GIT_%s_NAME=test" % k, "-e", "GIT_%s_EMAIL=test@example.invalid" % k)),
                        "-v", tmp + "/w:/w", "-w", "/w", image, "sh", "-c", cfg["test"])
         except subprocess.TimeoutExpired:
             docker("rm", "-f", name)
