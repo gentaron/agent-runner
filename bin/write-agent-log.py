@@ -57,8 +57,12 @@ def parse_patch(patch):
     for line in patch.split("\n"):
         if line.startswith("diff --git "):
             in_hunk = False
-            m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
-            cur = m.group(2) if m else line[11:]
+            m = re.match(r"diff --git a/(.+?) b/\1$", line)
+            if m:
+                cur = m.group(1)
+            else:
+                m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
+                cur = m.group(2) if m else line[11:]
             stats[cur] = {"add": 0, "del": 0, "defs": [], "new": False, "deleted": False}
         elif cur is None:
             continue
