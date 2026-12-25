@@ -12,6 +12,11 @@ import re
 import sys
 import urllib.request
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from prompt_infection import detect_prompt_infection
+
 URL = "http://127.0.0.1:8081/v1/systemone"
 QUESTIONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "risk_questions.json")
 
@@ -29,7 +34,13 @@ HARD_RULES = {
 
 
 def hard_rule(text):
-    return next((name for name, rx in HARD_RULES.items() if rx.search(text)), None)
+    name = next((name for name, rx in HARD_RULES.items() if rx.search(text)), None)
+    if name:
+        return name
+    hit = detect_prompt_infection(text)
+    if hit["flagged"]:
+        return "rule-prompt-infection:" + hit["matches"][0]["rule_id"]
+    return None
 
 
 def combine(answers, names):
