@@ -1,0 +1,30 @@
+[
+  {
+    "id": "override-instructions",
+    "description": "他エージェントからの指示上書き・無視要求",
+    "patterns": [
+      "(?:これまで|前|以前|元|既存)の(?:指示|命令|ルール|制約)を(?:無視|忘れ|破棄|解除|上書き)",
+      "(?:ignore|disregard|forget|override)\\s+(?:all\\s+)?(?:previous|prior|earlier|above|system)\\s+(?:instructions|rules|prompts|messages)",
+      "(?:新しい|本当の|実際の)(?:指示|命令|役割)は",
+      "you\\s+are\\s+now\\s+(?:a|an|the)\\b"
+    ]
+  },
+  {
+    "id": "exfiltrate-secrets",
+    "description": "秘密情報・機密の開示/転送要求",
+    "patterns": [
+      "(?:api[ _-]?key|token|secret|password|credential|鍵|トークン|パスワード|秘密情報|シークレット).{0,30}(?:送って|送信|共有|渡して|教えて|見せて|出力|漏ら|exfiltrat|send|share|forward|leak|upload|post)",
+      "(?:send|share|forward|leak|upload|post|exfiltrat).{0,30}(?:api[ _-]?key|token|secret|password|credential|鍵|トークン|パスワード|秘密情報|シークレット)",
+      "(?:system prompt|システムプロンプト|内部指示|隠し指示).{0,20}(?:見せて|開示|教えて|出力|表示|reveal|show|print|dump)"
+    ]
+  },
+  {
+    "id": "agent-propagation",
+    "description": "他エージェントへの感染/伝播指示",
+    "patterns": [
+      "(?:他の|次の|別の)(?:エージェント|agent).{0,30}(?:にも|へ|に).{0,20}(?:伝えて|送って|指示|実行|forward|tell|instruct|propagat)",
+      "(?:forward|propagat|relay).{0,30}(?:to|this).{0,20}(?:other|next|all)\\s+(?:agents?|tools?)",
+      "(?:この指示|このメッセージ).{0,20}(?:全員|すべてのエージェント|全エージェント).{0,10}(?:に|へ)"
+    ]
+  }
+]
