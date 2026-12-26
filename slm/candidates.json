@@ -1,0 +1,15 @@
+{
+  "candidates": [
+    {
+      "id": "Qwen/Qwen4-35B-A3B",
+      "version": "Qwen4-35B-A3B",
+      "revision": null,
+      "license": "Apache-2.0",
+      "license_scope": "reported in public model metadata; weight license file not verified",
+      "task": "image-text-to-text",
+      "params_b": 35,
+      "status": "unverified",
+      "enable": false
+    }
+  ]
+}
