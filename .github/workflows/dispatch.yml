@@ -85,4 +85,5 @@ jobs:
       source_url: ${{ github.event.comment.html_url }}
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}

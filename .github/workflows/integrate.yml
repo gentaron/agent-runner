@@ -1,0 +1,36 @@
+name: integrate
+
+# 毎月1日 09:20（マレーシア時間）。たまった小さな変更を1つに組み直すための依頼文を、Issue に1つ立てる。
+# AI は使わない。渡す相手（Claude か ChatGPT）と、やるかどうかは人が決める。
+on:
+  schedule:
+    - cron: "20 1 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integrate
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Open the digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scout/integrate.py allowed-repos.txt > "$RUNNER_TEMP/body.md"
+          [ -s "$RUNNER_TEMP/body.md" ] || { echo "nothing to integrate"; exit 0; }
+          gh label create integrate -R "$GITHUB_REPOSITORY" --color 0e8a16 --description "月に1回のまとめ" 2>/dev/null || true
+          gh issue create -R "$GITHUB_REPOSITORY" --title "🧩 まとめどき $(TZ=Asia/Kuala_Lumpur date +%Y-%m)" \
+            --label integrate -F "$RUNNER_TEMP/body.md"

@@ -22,6 +22,14 @@ class AutopilotBoundary(unittest.TestCase):
             with self.subTest(expected):
                 self.assertTrue(any(expected in i for i in policy.audit_autopilot(main, round_)))
 
+    def test_openrouter_needs_a_zero_price_cap(self):
+        def config(cap, collect="deny"):
+            return {"provider": {"openrouter": {"models": {"m": {"options": {"provider": {"max_price": cap, "data_collection": collect}}}}}}}
+        zero = {"prompt": 0, "completion": 0, "request": 0, "image": 0}
+        self.assertEqual(policy.audit_price_cap("x", config(zero)), [])
+        self.assertTrue(policy.audit_price_cap("x", config({**zero, "prompt": 1})))
+        self.assertTrue(policy.audit_price_cap("x", config(zero, "allow")))
+
 
 if __name__ == "__main__":
     unittest.main()

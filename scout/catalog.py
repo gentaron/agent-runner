@@ -3,12 +3,18 @@
 scout/repos.txt に手書きの説明があればそれを使い、無いものは GitHub の説明文・言語・README の冒頭から作る。
 取れないリポジトリは名前だけ載せる（fail-soft）。アーカイブ済みのものは載せない。
   catalog.py allowed-repos.txt scout/repos.txt > catalog.txt
+  catalog.py allowed-repos.txt scout/repos.txt --scout > catalog.txt
+--scout は夜間スカウト用。公開と確かめられたものだけを載せ、確認待ちの PR が
+SCOUT_PENDING_MAX 件（既定 2）以上たまっているリポジトリは休ませる（読まれない試作を増やさない）。
 """
 import json
 import os
 import re
 import sys
 import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin"))
+from lane import lane, pending  # noqa: E402
 
 
 def api(path, raw=False):
@@ -27,11 +33,33 @@ def clean(s, n):
     return re.sub(r"\s+", " ", s).strip()[:n]
 
 
+def skip_reason(full, limit, lane_of=lane, pending_of=pending):
+    """夜間スカウトがこのリポジトリを選んではいけない理由。よければ None。"""
+    info = lane_of(full)
+    if info["lane"] != "public":
+        return "非公開か、確かめられない"
+    if info.get("archived"):
+        return "アーカイブ済み"
+    n = pending_of(info["repo"])
+    if n is None:
+        return "確認待ちの PR を数えられない"
+    if n >= limit:
+        return "確認待ちの PR が %d 件" % n
+    return None
+
+
 def main():
+    scout = "--scout" in sys.argv[3:]
+    limit = int(os.environ.get("SCOUT_PENDING_MAX", "2"))
     allowed = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.startswith("#")]
     manual = dict(l.strip().split(": ", 1) for l in open(sys.argv[2], encoding="utf-8") if ": " in l)
     for full in allowed:
         name = full.split("/", 1)[1]
+        if scout:
+            why = skip_reason(full, limit)
+            if why:
+                print("rest: %s — %s" % (name, why), file=sys.stderr)
+                continue
         if name in manual:
             print("%s: %s" % (name, manual[name]))
             continue
