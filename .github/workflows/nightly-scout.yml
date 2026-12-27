@@ -1,6 +1,8 @@
 name: nightly-scout
 
 # 毎晩 02:13（マレーシア時間）に動く夜間スカウト。
+#   0. 困りごと: 持ち主が `trouble` ラベルを付けた Issue があれば、それだけを片づけて終わる（scout/trouble.py）
+#      無い夜だけ、下の 1〜4 で世界の新着を取り込む
 #   1. 集める  : 無料で公開されている情報源から今日の新着を集める（scout/collect.py。鍵なし、fail-soft）
 #   2. 選ぶ    : 無料モデルが「どれを、どのリポジトリに、どう取り込むか」を最大3件選ぶ（道具は全部禁止）
 #   3. 検める  : コードの検証（scout/plan.py）と d1-2B の危険判定（scout/risk.sh）を通ったものだけ残す
@@ -65,12 +67,110 @@ jobs:
             echo 'fallback_succeeded=false' >> "$GITHUB_OUTPUT"
           fi
 
-  scout:
+  troubles:
     needs: scheduled-run-check
     if: >-
       ${{ !cancelled() && (needs.scheduled-run-check.result == 'skipped' ||
       (needs.scheduled-run-check.result == 'success' &&
       needs.scheduled-run-check.outputs.fallback_succeeded == 'false')) }}
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+      count: ${{ steps.pick.outputs.count }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Find the owner's own troubles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create trouble -R "$GITHUB_REPOSITORY" --color d93f0b --description "困りごと。夜のうちに片づける" 2>/dev/null || true
+          gh label create trouble-doing -R "$GITHUB_REPOSITORY" --color fbca04 --description "困りごと。着手した" 2>/dev/null || true
+          gh label create trouble-held -R "$GITHUB_REPOSITORY" --color cfd3d7 --description "困りごと。止めた" 2>/dev/null || true
+          gh api "repos/$GITHUB_REPOSITORY/issues?labels=trouble&state=open&per_page=50" > "$RUNNER_TEMP/issues.json"
+          echo "n=$(jq length "$RUNNER_TEMP/issues.json")" >> "$GITHUB_ENV"
+      - name: Cache judge models
+        if: env.n != '0'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/huggingface
+          key: slm-models-v1
+      - name: Cache llama.cpp (pinned build)
+        if: env.n != '0'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /tmp/lc
+          key: llama-cpp-b12393-${{ runner.os }}-${{ runner.arch }}
+      - name: Route and check risk
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTER_CATALOG: ${{ runner.temp }}/catalog.txt
+          DRY: ${{ inputs.dry_run == true }}
+        run: |
+          echo '{"picks":[],"held":[]}' > "$RUNNER_TEMP/trouble.json"
+          if [ "$n" != 0 ]; then
+            python3 scout/catalog.py allowed-repos.txt scout/repos.txt > "$ROUTER_CATALOG"
+            bash slm/start-models.sh
+            python3 scout/trouble.py "$RUNNER_TEMP/issues.json" 68892208 > "$RUNNER_TEMP/trouble.json"
+          fi
+          jq -c '{picks: [.picks[] | {issue, repo}], held}' "$RUNNER_TEMP/trouble.json"
+          count=$(jq '.picks | length' "$RUNNER_TEMP/trouble.json")
+          [ "$DRY" = true ] && count=0
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c .picks "$RUNNER_TEMP/trouble.json")" >> "$GITHUB_OUTPUT"
+      # 印を付け替えて、同じ困りごとを毎晩くり返さないようにする。もう一度頼むときは trouble を付け直す
+      - name: Mark what was taken and what was held
+        if: env.n != '0' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(jq -r '.picks[].issue' "$RUNNER_TEMP/trouble.json"); do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$i/labels" -f 'labels[]=trouble-doing' --silent
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$i/labels/trouble" --silent
+          done
+          jq -c '.held[]' "$RUNNER_TEMP/trouble.json" | while read -r h; do
+            i=$(jq -r .issue <<< "$h")
+            gh issue comment "$i" -R "$GITHUB_REPOSITORY" -b "$(jq -r '"止めました: " + .reason + "。直したら trouble ラベルを付け直してください。"' <<< "$h")"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$i/labels" -f 'labels[]=trouble-held' --silent
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$i/labels/trouble" --silent
+          done
+
+  fix-troubles:
+    permissions:
+      contents: read
+      issues: write
+    needs: troubles
+    if: needs.troubles.outputs.count != '0' && needs.troubles.outputs.count != ''
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        pick: ${{ fromJSON(needs.troubles.outputs.matrix) }}
+    uses: ./.github/workflows/run-opencode.yml
+    with:
+      repo: ${{ matrix.pick.repo }}
+      prompt: ${{ matrix.pick.prompt }}
+      pr_title: "${{ format('trouble {0}', matrix.pick.title) }}"
+      issue_number: ${{ matrix.pick.issue }}
+      source_url: ${{ matrix.pick.url }}
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}
+
+  scout:
+    needs: [scheduled-run-check, troubles]
+    if: >-
+      ${{ !cancelled() && (needs.scheduled-run-check.result == 'skipped' ||
+      (needs.scheduled-run-check.result == 'success' &&
+      needs.scheduled-run-check.outputs.fallback_succeeded == 'false')) &&
+      (needs.troubles.outputs.count == '0' || needs.troubles.outputs.count == '') }}
     permissions:
       contents: read
       issues: write
@@ -102,7 +202,8 @@ jobs:
         run: |
           python3 scout/collect.py scout/sources.json "$RUNNER_TEMP/seen.txt" > "$RUNNER_TEMP/items.json"
           jq -r '.stats | to_entries[] | "\(.key): \(.value)"' "$RUNNER_TEMP/items.json"
-          python3 scout/catalog.py allowed-repos.txt scout/repos.txt > "$RUNNER_TEMP/catalog.txt"
+          python3 scout/catalog.py allowed-repos.txt scout/repos.txt --scout > "$RUNNER_TEMP/catalog.txt" 2> "$RUNNER_TEMP/rest.txt"
+          cat "$RUNNER_TEMP/rest.txt"
           echo "catalog: $(wc -l < "$RUNNER_TEMP/catalog.txt") repos"; cut -c1-160 "$RUNNER_TEMP/catalog.txt"
 
       - name: Cache OpenCode
@@ -120,6 +221,7 @@ jobs:
       - name: Plan (model picks, no tools)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENCODE_CONFIG: ${{ github.workspace }}/scout/opencode-plan.json
           OPENCODE_DISABLE_PROJECT_CONFIG: "1"
           OPENCODE_DISABLE_EXTERNAL_SKILLS: "1"
@@ -138,12 +240,14 @@ jobs:
           export PATH="$HOME/.opencode-bin/node_modules/.bin:$PATH"
           mkdir -p "$TARGET_DIR" && git -C "$TARGET_DIR" init -q \
             && git -C "$TARGET_DIR" -c user.name=scout -c user.email=scout@localhost commit -q --allow-empty -m init
-          if [ "$(jq '.items | length' "$RUNNER_TEMP/items.json")" -eq 0 ]; then echo "no new items"; mkdir -p "$RESULT_DIR"; exit 0; fi
+          if [ "$(jq '.items | length' "$RUNNER_TEMP/items.json")" -eq 0 ] || [ ! -s "$SCOUT_CATALOG" ]; then echo "no new items or no open repository"; mkdir -p "$RESULT_DIR"; exit 0; fi
           PROMPT="$(python3 scout/plan.py prompt "$RUNNER_TEMP/items.json")" bash bin/run-opencode.sh
           cat "$RESULT_DIR/attempts.txt"
           echo "--- answer"; head -c 3000 "$RESULT_DIR/answer.md" 2>/dev/null || true
 
       - name: Validate (code decides)
+        env:
+          SCOUT_CATALOG: ${{ runner.temp }}/catalog.txt
         run: |
           python3 scout/plan.py validate "$RUNNER_TEMP/items.json" "$RUNNER_TEMP/plan/answer.md" allowed-repos.txt > "$RUNNER_TEMP/plan.json"
           jq -c '{picks: [.picks[] | {repo, title}], rejected}' "$RUNNER_TEMP/plan.json"
@@ -207,6 +311,10 @@ jobs:
               echo; echo "## 止めたもの"
               jq -r '.rejected[] | "- \(.title) — \(.reason) \(.url // "")"' "$p"
             fi
+            if grep -q '確認待ち' "$RUNNER_TEMP/rest.txt" 2>/dev/null; then
+              echo; echo "## 休ませたリポジトリ"; echo "確認待ちの PR を片づけると、また選ばれるようになります。"
+              grep '確認待ち' "$RUNNER_TEMP/rest.txt" | sed 's/^rest: /- /'
+            fi
             echo; echo "[実行ログ]($RUN_URL)"
           } > "$RUNNER_TEMP/issue.md"
           url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "🌙 夜間スカウト $day" --label scout -F "$RUNNER_TEMP/issue.md")
@@ -234,4 +342,5 @@ jobs:
       log_json: ${{ matrix.pick.log }}
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       TARGET_TOKEN: ${{ secrets.TARGET_TOKEN }}

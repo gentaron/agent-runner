@@ -41,6 +41,29 @@ README の誤字を直して
 - 比べ直すときは `risk-lab` ブランチに push
 - 判定の精度は `slm-lab` ブランチの slm-test で確かめる（slm/testset.txt）
 
+## 仕事の行き先（クラウドハイブリッド）
+
+3本の道に分ける。すべて無料枠と GitHub Actions の中で動く。
+
+- **公開コードを直す・作る**: 無料モデル。`bin/lane.py` が GitHub に「公開」と確かめられたリポジトリだけを扱う
+- **非公開・個人情報**: このハブでは動かさない。このハブは公開で、ログも成果物も誰でも読めるため。そのリポジトリの中に autopilot を入れ、CPU の小型モデルで直す（[autopilot/README.md](autopilot/README.md)）
+- **仕上げと統合**: 毎月1日に `integrate` が、たまった小さな変更を1つに組み直す依頼文を Issue に立てる。Claude か ChatGPT に人が渡す
+
+無料モデルの選び方（`bin/model_chain.py`、順番は `models.txt`）:
+
+- 無料と分かるモデルだけを使う。有料モデルを `/run` で指定しても使わない
+- 在庫が無くなったモデルは、実行のたびに公開の一覧と照らして外す
+- 回数の上限は窓口ごとにまとめてかかる（2026-11-17 は `opencode/` の4モデルが同時に 429）。当たったら同じ窓口の残りを飛ばし、別の窓口（OpenRouter の無料枠）へ移る
+- OpenRouter は上限価格 0 と「学習に使わせない」を付けて呼ぶ。使うには Secrets に `OPENROUTER_API_KEY` が要る。無ければ飛ばす。1日50回までなので、あくまで予備
+
+## 困りごとを先に片づける（trouble ラベル）
+
+Issue に「何が面倒か」をリポジトリ名入りで書いて `trouble` ラベルを付けると、その夜はそれだけを片づける。無い夜だけ、世界の新着を取り込む。
+
+- 受け付けるのは持ち主が書いた Issue だけ。1晩に最大3件、同じリポジトリは1件
+- 着手したら `trouble-doing`、止めたら理由を書いて `trouble-held` に付け替わる。もう一度頼むときは `trouble` を付け直す
+- このリポジトリは公開なので、Issue に個人的なことは書かない
+
 ## 開発の判断（judge/）
 
 OpenCode に渡す依頼文の末尾に、開発の判断基準を毎回添える（`judge/preflight.mjs`）。中身は `gentaron/development-reference-mcp` の書き出しで、通信もトークンも使わない。
@@ -53,7 +76,7 @@ OpenCode は外部のモデルなので、非公開リポジトリを出典と�
 ## 夜間スカウト（毎晩 02:13 マレーシア時間）
 
 `nightly-scout` が毎晩、世界の新着（Hugging Face の論文と急上昇モデル、GitHub の新着人気リポジトリ、Hacker News、登録した書き手の RSS）を集め、
-許可リストのリポジトリ（公開リポジトリ50個）に小さく取り込めるものを最大3件選んで、PR にする。
+許可リストのうち公開のリポジトリに小さく取り込めるものを最大3件選んで、PR にする。
 各リポジトリの説明は毎晩 `scout/catalog.py` が GitHub から作り直す（`scout/repos.txt` の手書きが優先）。
 
 - 集める: `scout/collect.py`（鍵なし。取れない情報源は飛ばす）。情報源は `scout/sources.json`
@@ -63,6 +86,7 @@ OpenCode は外部のモデルなので、非公開リポジトリを出典と�
 - 実装する: `run-opencode` が PR を作る。自動マージはしない
 - 記録: 毎晩 `scout` ラベルの Issue が1つ立つ。扱った URL はそこから読み、二度選ばない
 - 試運転: Actions → nightly-scout → Run workflow で dry_run にチェック（選ぶところまで）
+- 確認待ちの PR が2件（`SCOUT_PENDING_MAX`）たまったリポジトリと、非公開のリポジトリは選ばない。読まれない試作を増やさないため
 - 件数の上限は `SCOUT_MAX`、対象は `allowed-repos.txt` と `scout/repos.txt`
 
 ## 失敗に強くする仕組み（2026-11-16）

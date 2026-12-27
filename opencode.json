@@ -7,5 +7,31 @@
     "webfetch": "deny",
     "websearch": "deny",
     "external_directory": "deny"
+  },
+  "provider": {
+    "openrouter": {
+      "models": {
+        "openrouter/free": {
+          "name": "OpenRouter free router",
+          "tool_call": true,
+          "limit": {
+            "context": 131072,
+            "output": 16384
+          },
+          "options": {
+            "provider": {
+              "max_price": {
+                "prompt": 0,
+                "completion": 0,
+                "request": 0,
+                "image": 0
+              },
+              "data_collection": "deny",
+              "require_parameters": true
+            }
+          }
+        }
+      }
+    }
   }
 }

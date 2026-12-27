@@ -1,5 +1,7 @@
 # OpenCode の予備モデル（上から順に試す）。指定モデルが失敗したときに使う。
-# 無料モデルの名前は変わることがあるので、失敗が続いたら opencode models の一覧で見直す。
+# 無料と分かるものだけが使われ、在庫が無くなったものは実行のたびに自動で外れる（bin/model_chain.py）。
+# opencode/ は1つの窓口なので、回数の上限には全部まとめて当たる。だから別の会社の予備を最後に置く。
 opencode/big-pickle
-opencode/glm-5.3-flash-free
 opencode/deepseek-v4.1-flash-free
+opencode/mimo-v2.6-flash-free
+openrouter/openrouter/free

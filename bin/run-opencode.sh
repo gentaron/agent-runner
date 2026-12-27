@@ -25,8 +25,17 @@ mkdir -p "$RESULT_DIR"
 : > "$RESULT_DIR/attempts.txt"
 echo failed > "$RESULT_DIR/status"
 
-# 試す順番：指定モデル → 予備（重複は除く）
-mapfile -t chain < <( { echo "$MODEL"; [ -n "${MODELS_FILE:-}" ] && grep -vE '^\s*(#|$)' "$MODELS_FILE"; } | awk '!seen[$0]++' | head -n "$MAX_ATTEMPTS")
+# 試す順番：指定モデル → 予備。無料で、いま在庫があるものだけ（bin/model_chain.py）
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+mapfile -t chain < <(python3 -I "$here/model_chain.py" "$MODEL" "${MODELS_FILE:-}")
+[ "${#chain[@]}" -gt 0 ] || echo "- | $MODEL | 失敗 | 0s | 使える無料モデルがない" >> "$RESULT_DIR/attempts.txt"
+
+# 同じ窓口（opencode/ など）の残りに、別の窓口の予備があるか
+other_provider_left() {
+  local p=$1 i
+  for ((i = pos + 1; i < ${#chain[@]}; i++)); do [ "${chain[$i]%%/*}" != "$p" ] && return 0; done
+  return 1
+}
 
 # 一時的なエラー（もう一度やれば通る可能性があるもの）
 transient='rate.?limit|429|too many requests|overloaded|503|502|504|timeout|timed out|ECONNRESET|ETIMEDOUT|socket hang up|fetch failed|temporarily|try again'
@@ -51,7 +60,13 @@ find_error() {
 }
 
 n=0
-for m in "${chain[@]}"; do
+limited=" "
+for pos in "${!chain[@]}"; do
+  m=${chain[$pos]}
+  provider=${m%%/*}
+  [ "$n" -lt "$MAX_ATTEMPTS" ] || break
+  # 回数の上限は窓口ごとにかかる。当たった窓口の残りは飛ばして、別の窓口へ移る
+  case "$limited" in *" $provider "*) continue ;; esac
   n=$((n + 1))
   raw="$RESULT_DIR/raw-$n.jsonl"
   # 前の回の書きかけを捨ててから始める
@@ -59,7 +74,13 @@ for m in "${chain[@]}"; do
   git -C "$TARGET_DIR" clean -qfdx -e node_modules
 
   t0=$(date +%s)
-  (cd "$TARGET_DIR" && timeout --kill-after=20 "$ATTEMPT_SECS" \
+  # 鍵は、その窓口を使う回にだけ渡す。題名づけの小さいモデルも同じ窓口にそろえる
+  if [ "$provider" = openrouter ]; then
+    scope=(-u OPENCODE_API_KEY OPENCODE_CONFIG_CONTENT='{"small_model":"openrouter/openrouter/free"}')
+  else
+    scope=(-u OPENROUTER_API_KEY)
+  fi
+  (cd "$TARGET_DIR" && env "${scope[@]}" timeout --kill-after=20 "$ATTEMPT_SECS" \
      opencode run --pure --format json -m "$m" "$PROMPT") > "$raw" 2> "$RESULT_DIR/stderr-$n.txt"
   code=$?
   secs=$(( $(date +%s) - t0 ))
@@ -86,6 +107,10 @@ for m in "${chain[@]}"; do
 
   echo "$n | $m | 失敗 | ${secs}s | ${reason:0:300}" >> "$RESULT_DIR/attempts.txt"
   echo "::warning::OpenCode attempt $n with $m failed: ${reason:0:200}"
+  if printf '%s' "$reason" | grep -qiE 'rate.?limit|429|too many requests' && other_provider_left "$provider"; then
+    limited+="$provider "
+    continue
+  fi
   # 一時的なエラーなら少し待つ（次のモデルでも同じ混雑に当たりやすいので）
   if printf '%s' "$reason" | grep -qiE "$transient"; then sleep $((n * 10)); fi
 done

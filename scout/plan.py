@@ -41,6 +41,9 @@ def prompt(items_path):
 def validate(items_path, answer_path, allowed_path):
     items = {i["id"]: i for i in json.load(open(items_path))["items"]}
     allowed = {l.strip().split("/", 1)[1] for l in open(allowed_path) if l.strip() and not l.startswith("#")}
+    # 今夜の一覧（catalog.py --scout）があれば、そこに載っているものだけに絞る
+    if os.environ.get("SCOUT_CATALOG"):
+        allowed &= {l.split(": ", 1)[0] for l in open(os.environ["SCOUT_CATALOG"], encoding="utf-8") if ": " in l}
     raw = open(answer_path, encoding="utf-8").read() if os.path.exists(answer_path) else ""
     picks, rejected = [], []
     try:
@@ -62,7 +65,7 @@ def validate(items_path, answer_path, allowed_path):
         if item is None:
             reason = "候補にない item_id"
         elif repo not in allowed:
-            reason = "許可リストにないリポジトリ: %s" % repo[:60]
+            reason = "許可リストにないか、今夜は休みのリポジトリ: %s" % repo[:60]
         elif not 20 <= len(task) <= 700:
             reason = "指示の長さが範囲外（%d文字）" % len(task)
         elif BLOCK.search(task) or BLOCK.search(title):

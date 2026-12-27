@@ -38,6 +38,8 @@ on:
     secrets:
       OPENCODE_API_KEY:
         required: true
+      OPENROUTER_API_KEY:
+        required: false
       TARGET_TOKEN:
         required: true
 
@@ -52,6 +54,7 @@ jobs:
       contents: read
     outputs:
       artifact: ${{ steps.name.outputs.name }}
+      lane: ${{ steps.lane.outputs.lane }}
     steps:
       - name: Name this run's result
         id: name
@@ -72,6 +75,17 @@ jobs:
           [[ "$REPO" =~ ^gentaron/[A-Za-z0-9._-]+$ ]] || { echo "bad repo: $REPO"; exit 1; }
           grep -qxF "$REPO" hub/allowed-repos.txt || { echo "not allowed: $REPO"; exit 1; }
           [[ "$MODEL" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad model: $MODEL"; exit 1; }
+
+      # このハブは公開なので、ログも成果物も誰でも読める。公開と確かめられたリポジトリだけを扱う
+      - name: Check lane (public code only)
+        id: lane
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ inputs.repo }}
+        run: |
+          lane=$(python3 -I hub/bin/lane.py "$REPO" | jq -r .lane)
+          echo "lane=$lane" >> "$GITHUB_OUTPUT"
+          [ "$lane" = public ] || { echo "::error::公開と確かめられないので止めました: $REPO ($lane)"; exit 1; }
 
       # 読むだけ。このジョブの GITHUB_TOKEN は読み取り専用で、作業フォルダにも残さない
       - name: Checkout target (read only)
@@ -97,6 +111,7 @@ jobs:
       - name: Run OpenCode (with retries and fallback models)
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OPENCODE_CONFIG: ${{ github.workspace }}/hub/opencode.json
           # 対象リポジトリ側の設定・プラグイン・スキルは読まない（中身に仕掛けがあっても効かせない）
           OPENCODE_DISABLE_PROJECT_CONFIG: "1"
@@ -246,11 +261,14 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           REPO: ${{ inputs.repo }}
           WORK: ${{ needs.work.result }}
+          LANE: ${{ needs.work.outputs.lane }}
           STATE: ${{ steps.check.outputs.state }}
         run: |
           r="$RUNNER_TEMP/result"
           model=$(cat "$r/model" 2>/dev/null || echo "-")
           if [ -s "$RUNNER_TEMP/pr.txt" ]; then result="✅ PR を作りました: $(cat "$RUNNER_TEMP/pr.txt") ／ 記録: \`$(cat "$RUNNER_TEMP/log_path" 2>/dev/null)\`"
+          elif [ "$LANE" = "private" ]; then result="🔒 非公開（または見つからない）リポジトリなので、ここでは動かしません。このハブは公開で、コードがログや無料モデルに出てしまうためです。そのリポジトリの中に autopilot を入れると、外部に出さずに直せます（autopilot/README.md の「別のリポジトリに入れる」）"
+          elif [ "$LANE" = "unknown" ]; then result="❌ 公開リポジトリか確かめられなかったので止めました。時間をおいて、もう一度頼んでください"
           elif [ "$WORK" != "success" ]; then result="❌ 作業の準備で失敗しました（対象の確認か取得でつまずいた可能性）"
           elif [ "$STATE" = "failed" ]; then result="❌ OpenCode が全部の試行で失敗しました。何も変更していません"
           elif [ "$STATE" = "none" ]; then result="✅ 完了（ファイルの変更なし）"
