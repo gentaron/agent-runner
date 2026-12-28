@@ -18,3 +18,4 @@ sakuranovel: web novel reader app with 20 chapters / さくらのウェブ小説
 webportal: React and Vite web portal / ウェブポータルの画面 (private)
 yelanwiki: React and Vite wiki site for Yelan / Yelan の Wiki サイト (private)
 CryptoMemeCoin: HTML page about a crypto meme coin / ミームコインの紹介ページ (private)
+project-ant: RELAY, chat front end and distributed compute engine that splits checked calculations over free machines (Node.js, Python) / 計算資源、分散計算、チャット、最適化、量子向けの式
