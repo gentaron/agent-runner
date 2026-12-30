@@ -1,3 +1,2 @@
 # Tangled へ送らないリポジトリ。1行に1つ。理由を書くこと。
-eurekaspace  # 音源23曲の権利を本人が確認するまで保留
 edu          # skills/ に非商用限定の第三者の部品（charts, docx, pdf, ppt, xlsx）がある
