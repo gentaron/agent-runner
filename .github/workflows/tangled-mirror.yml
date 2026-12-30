@@ -1,0 +1,50 @@
+name: tangled-mirror
+
+# 公開リポジトリを Tangled（tangled.org）へ写す。非公開のものは扱わない。GitHub 側は読むだけ。
+# 毎日の更新は、リポジトリ変数 TANGLED_SYNC を on にしたときだけ動く。
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "plan = 一覧を見るだけ / one = 1つだけ写す / all = 全部写す"
+        type: choice
+        options: [plan, one, all]
+        default: plan
+      repo:
+        description: "one のときのリポジトリ名"
+        default: "web-calculator"
+  schedule:
+    - cron: "40 19 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tangled-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.event_name == 'workflow_dispatch' || vars.TANGLED_SYNC == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Plan
+        run: python3 tangled/mirror.py plan
+      - name: Copy
+        if: github.event_name == 'schedule' || inputs.what != 'plan'
+        env:
+          WHAT: ${{ inputs.what || 'all' }}
+          REPO: ${{ inputs.repo }}
+          TANGLED_HANDLE: ${{ vars.TANGLED_HANDLE }}
+          TANGLED_KNOT: ${{ vars.TANGLED_KNOT }}
+          TANGLED_APP_PASSWORD: ${{ secrets.TANGLED_APP_PASSWORD }}
+        run: |
+          if [ "$WHAT" = one ]; then
+            python3 tangled/mirror.py push --repo "$REPO"
+          else
+            python3 tangled/mirror.py push --all
+          fi

@@ -44,6 +44,8 @@ jobs:
         run: node --test judge/*.test.mjs
       - name: Verify routing format guard
         run: python3 -m unittest discover -s slm -p 'test_*.py' -v
+      - name: Tangled mirror tests
+        run: python3 -m unittest discover -s tangled -p 'test_*.py' -v
 
   secret-history-audit:
     runs-on: ubuntu-latest

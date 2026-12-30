@@ -90,6 +90,16 @@ OpenCode は外部のモデルなので、非公開リポジトリを出典と�
 - 確認待ちの PR が2件（`SCOUT_PENDING_MAX`）たまったリポジトリと、非公開のリポジトリは選ばない。読まれない試作を増やさないため
 - 件数の上限は `SCOUT_MAX`、対象は `allowed-repos.txt` と `scout/repos.txt`
 
+## Tangled への写し（tangled/）
+
+公開リポジトリを [Tangled](https://tangled.org) へ写す。GitHub が原本で、こちらは読むだけ。
+
+- 設定: Variable `TANGLED_HANDLE`（例 `name.bsky.social`）と Secret `TANGLED_APP_PASSWORD`（アプリパスワード。本体のパスワードは入れない）
+- 使い方: Actions の `tangled-mirror` で `plan` → `one` → `all`。毎日の更新は Variable `TANGLED_SYNC` を `on` にする
+- 写さないもの: 非公開、フォーク、`tangled/hold.txt` に書いたもの
+- Issue・PR・Actions・Secrets は移らない。Tangled 側を強制上書きしない
+- 送信用の SSH 鍵は毎回作り、終わったら登録ごと消す。途中で落ちて残ったら Tangled の Settings → Keys から消す
+
 ## 失敗に強くする仕組み（2026-11-16）
 
 - OpenCode が失敗したら、`models.txt` の予備モデルで最大3回までやり直す（`bin/run-opencode.sh`）
