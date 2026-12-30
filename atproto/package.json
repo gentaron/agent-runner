@@ -1,0 +1,7 @@
+{
+  "name": "atproto-site",
+  "private": true,
+  "type": "module",
+  "description": "wisp.place へ送る道具。版と中身のハッシュを package-lock.json で固定する",
+  "dependencies": { "wispctl": "2.2.1" }
+}

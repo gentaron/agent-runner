@@ -90,6 +90,17 @@ OpenCode は外部のモデルなので、非公開リポジトリを出典と�
 - 確認待ちの PR が2件（`SCOUT_PENDING_MAX`）たまったリポジトリと、非公開のリポジトリは選ばない。読まれない試作を増やさないため
 - 件数の上限は `SCOUT_MAX`、対象は `allowed-repos.txt` と `scout/repos.txt`
 
+## AT Protocol への写し（atproto/）
+
+Genesis Vault の静的なページを [wisp.place](https://wisp.place) へ写す。本家は Netlify のまま。
+
+- 行き先: `https://sites.wisp.place/<ハンドル>/genesis-vault`。中身は本人の AT Protocol アカウントに入る
+- 設定: Tangled と同じ `TANGLED_HANDLE` と `TANGLED_APP_PASSWORD` を使う。追加の登録は要らない
+- 毎日 04:10（マレーシア時間）に更新する。止めるときは Variable `ATPROTO_SITE` を `off` にする
+- 動くのは表示だけ。閲覧数・合言葉・決済などの関数は動かない。API の宛先は本家に向け、合言葉を写しの置き場へ送らない
+- 検索では本家を正とする（canonical は本家のまま）
+- 上限は 1,000 個・300 MB
+
 ## Tangled への写し（tangled/）
 
 公開リポジトリを [Tangled](https://tangled.org) へ写す。GitHub が原本で、こちらは読むだけ。

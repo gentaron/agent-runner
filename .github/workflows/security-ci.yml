@@ -46,6 +46,8 @@ jobs:
         run: python3 -m unittest discover -s slm -p 'test_*.py' -v
       - name: Tangled mirror tests
         run: python3 -m unittest discover -s tangled -p 'test_*.py' -v
+      - name: AT Protocol site tests
+        run: python3 -m unittest discover -s atproto -p 'test_*.py' -v
 
   secret-history-audit:
     runs-on: ubuntu-latest
