@@ -95,7 +95,8 @@ OpenCode は外部のモデルなので、非公開リポジトリを出典と�
 公開リポジトリを [Tangled](https://tangled.org) へ写す。GitHub が原本で、こちらは読むだけ。
 
 - 設定: Variable `TANGLED_HANDLE`（例 `name.bsky.social`）と Secret `TANGLED_APP_PASSWORD`（アプリパスワード。本体のパスワードは入れない）
-- 使い方: Actions の `tangled-mirror` で `plan` → `one` → `all`。毎日の更新は Variable `TANGLED_SYNC` を `on` にする
+- 使い方: Actions の `tangled-mirror` で `plan` → `one` → `all`。毎日 03:40（マレーシア時間）に自動で更新する。止めるときは Variable `TANGLED_SYNC` を `off` にする
+- 流れは GitHub → Tangled の一方通行。Tangled のコードを取り込んで実行しない（書き換えられたコードに GitHub の鍵を渡さないため）
 - 写さないもの: 非公開、フォーク、`tangled/hold.txt` に書いたもの
 - Issue・PR・Actions・Secrets は移らない。Tangled 側を強制上書きしない
 - 送信用の SSH 鍵は毎回作り、終わったら登録ごと消す。途中で落ちて残ったら Tangled の Settings → Keys から消す
