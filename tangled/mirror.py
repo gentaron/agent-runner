@@ -5,7 +5,8 @@
   mirror.py push --repo NAME     1つだけ写す
   mirror.py push --all           公開・フォーク以外・保留以外をすべて写す
 
-非公開のリポジトリは扱わない。GitHub へは認証なしで読みに行くので、非公開のものは見えもしない。
+非公開のリポジトリは扱わない。公開だと確かめたものだけを、認証なしで取りに行く。
+GH_TOKEN は一覧の回数制限を避けるためだけに使う。
 Tangled 側を強制上書きしない。送信用の SSH 鍵は毎回作り、終わったら登録ごと消す。
 """
 import argparse
@@ -76,7 +77,8 @@ def choose(repos, hold):
 def github_repos():
     found = []
     for page in range(1, 11):
-        batch = http("https://api.github.com/users/%s/repos?type=owner&per_page=100&page=%d" % (OWNER, page))
+        batch = http("https://api.github.com/users/%s/repos?type=owner&per_page=100&page=%d" % (OWNER, page),
+                     token=os.environ.get("GH_TOKEN"))
         found += batch
         if len(batch) < 100:
             return found

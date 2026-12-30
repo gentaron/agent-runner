@@ -33,10 +33,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tangled/mirror.py plan
       - name: Copy
         if: github.event_name == 'schedule' || inputs.what != 'plan'
         env:
+          GH_TOKEN: ${{ github.token }}
           WHAT: ${{ inputs.what || 'all' }}
           REPO: ${{ inputs.repo }}
           TANGLED_HANDLE: ${{ vars.TANGLED_HANDLE }}
