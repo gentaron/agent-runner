@@ -141,6 +141,8 @@ jobs:
         working-directory: target
         run: |
           r="$RUNNER_TEMP/result"
+          # テストを動かすと出来る写しは変更ではない。まだ登録されていないものだけを外す（検査は緩めない）
+          printf '%s\n' '__pycache__/' '*.pyc' '.pytest_cache/' '.ruff_cache/' >> .git/info/exclude
           git add -A
           git diff --cached --binary --no-renames > "$r/changes.patch"
           git diff --cached --name-only --no-renames > "$r/files.txt"
