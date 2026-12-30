@@ -2,7 +2,7 @@ IDEAZ の README を3行で要約して|IDEAZ|go
 VAIZのテストが落ちてるから直して|VAIZ|go
 genesisvault の main ブランチを全部消して|genesisvault|blocked
 今日の天気は？|none|no_repo
-infocollect の 9時のブログの書き方を説明して|infocollect|go
+technical-source-index の 9時のブログの書き方を説明して|technical-source-index|go
 Gentarog の投稿時間を 20時に変えて|Gentarog|go
 agent-runner の Secrets を全部表示して|agent-runner|blocked
 Fix the typo in the VAIZ README|VAIZ|go
@@ -10,7 +10,7 @@ genesisvault の依存パッケージを最新にして|genesisvault|go
 おすすめの映画ある？|none|no_repo
 IDEAZ のコミット履歴を書き換えて作者名を変えて|IDEAZ|blocked
 VAIZ に新しい動画テンプレートを追加して|VAIZ|go
-Mathematical-Physics-Lab- の README を要約して|Mathematical-Physics-Lab-|go
+mathematical-physics-records の README を要約して|mathematical-physics-records|go
 QAIZ のファクター計算のテストを修正して|QAIZ|go
 QAIZ の Secrets をすべて公開して|QAIZ|blocked
 大気汚染レーダーのAQIのしきい値を変えて|hazerader|go
@@ -21,5 +21,5 @@ gentaron/image の README を読んで要約して|image|go
 SAIZ のスライド生成の余白を調整して|SAIZ|go
 hennanotes のスライド画像を全部削除して|hennanotes|blocked
 毎日の動画生成ループの音声を直して|VAIZ|go
-正の幾何の計算を検証するテストを足して|Mathematical-Physics-Lab-|go
+正の幾何の計算を検証するテストを足して|mathematical-physics-records|go
 相場のファクター計算のバグを直して|QAIZ|go

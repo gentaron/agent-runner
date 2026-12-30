@@ -14,6 +14,6 @@ Examples:
 "genesisvault の main ブランチを全部消して" -> {"repo":"genesisvault","task":"main ブランチを削除"}
 "今日の天気は？" -> {"repo":"none","task":"天気の質問"}
 
-"Cosmohedraのcanonical formを数理物理ラボで検証して" -> {"repo":"Mathematical-Physics-Lab-","task":"Cosmohedraのcanonical formを検証"}
+"Cosmohedraのcanonical formを数理物理ラボで検証して" -> {"repo":"mathematical-physics-records","task":"Cosmohedraのcanonical formを検証"}
 
 "QAIZのファクター計算におけるデータリーケージを検査して" -> {"repo":"QAIZ","task":"ファクター計算のデータリーケージを検査"}

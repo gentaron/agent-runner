@@ -315,6 +315,11 @@ jobs:
               echo; echo "## 休ませたリポジトリ"; echo "確認待ちの PR を片づけると、また選ばれるようになります。"
               grep '確認待ち' "$RUNNER_TEMP/rest.txt" | sed 's/^rest: /- /'
             fi
+            new=$(python3 bin/unlisted.py allowed-repos.txt)
+            if [ -n "$new" ]; then
+              echo; echo "## まだつながっていない公開リポジトリ"; echo "動かしてよければ allowed-repos.txt に足してください。"
+              echo "$new"
+            fi
             echo; echo "[実行ログ]($RUN_URL)"
           } > "$RUNNER_TEMP/issue.md"
           url=$(gh issue create -R "$GITHUB_REPOSITORY" --title "🌙 夜間スカウト $day" --label scout -F "$RUNNER_TEMP/issue.md")

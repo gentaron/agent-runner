@@ -11,13 +11,13 @@
    [まだ] 各リポジトリがばらばらに呼んでいる。モデルの順番・予備・失敗時の扱いを1つの小さな呼び出し口と設定にそろえる一歩がほしい
    [一部] agent-runner の小型モデル（llama.cpp を Actions の中でCPU実行）
 4. AI連携・拡張（各リポジトリの機能を MCP のツールやスキルとして外から呼べる）
-   [一部] infocollect の知識検索 ／ [まだ] スライド・画像・動画・記事の機能を、ツールとして呼べる形で公開する
+   [一部] technical-source-index の知識検索 ／ [まだ] スライド・画像・動画・記事の機能を、ツールとして呼べる形で公開する
 5. ナレッジ・情報・ファイル（収集、ノート、検索）
-   [ある] infocollect（毎日の収集と知識ベース） ／ [一部] recordlog・gensnotes・hennanotes などのノート ／ [まだ] リポジトリをまたいだ横断検索
+   [ある] technical-source-index（毎日の収集と知識ベース） ／ [一部] recordlog・project-procedures・hennanotes などのノート ／ [まだ] リポジトリをまたいだ横断検索
 6. 業務・制作アプリ（スライド、画像の編集と変換、マーケティング）
-   [ある] presentationgen・SAIZ（スライド）、genimage・image・image-manage・imgprompt（画像）、seo、aiblogmaker
+   [ある] presentation-editor・SAIZ（スライド）、genimage・image・image-catalogue-manager・illustration-prompt-reference（画像）、seo、mina-diary-publication
 7. 動画・ゲーム制作
-   [ある] VAIZ（無料の動画生成ループ） ／ [一部] game3d・gamemina・game-of-mina・fpsgame
+   [ある] VAIZ（無料の動画生成ループ） ／ [一部] threejs-browser-game-study・symphony-of-stars-game・mina-character-study・browser-fps-study
 8. 音楽制作（BGM、効果音、歌）
    [まだ] 担当リポジトリがない。まず VAIZ の動画に付ける BGM や効果音を、無料で手元生成する小さな一歩から
 9. 記事・発信
