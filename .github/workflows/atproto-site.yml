@@ -1,0 +1,58 @@
+name: atproto-site
+
+# Genesis Vault の静的なページを、AT Protocol の置き場（wisp.place）へ写す。本家は Netlify のまま。
+# ビルドする側には鍵を渡さず、送る側では外から来たコードを動かさない。止めるときは変数 ATPROTO_SITE を off にする。
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "10 20 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atproto-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || vars.ATPROTO_SITE != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: gentaron/genesisvault
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site
+          path: dist
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: site
+          path: site
+      - run: python3 atproto/prepare.py site
+      - run: npm ci --ignore-scripts --prefix atproto
+      - name: Send
+        env:
+          HANDLE: ${{ vars.TANGLED_HANDLE }}
+          WISPCTL_APP_PASSWORD: ${{ secrets.TANGLED_APP_PASSWORD }}
+        run: |
+          atproto/node_modules/.bin/wispctl deploy "$HANDLE" --path site --site genesis-vault --yes --quiet
+          echo "https://sites.wisp.place/$HANDLE/genesis-vault" >> "$GITHUB_STEP_SUMMARY"
