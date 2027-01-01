@@ -1,0 +1,24 @@
+# Tangled の写しの上でも、同じ検査を回す。鍵は使わない・渡さない。自動実装・写し・公開は GitHub の側だけで動かす。
+when:
+  - event: ["push"]
+    branch: ["main"]
+  - event: ["manual"]
+
+engine: "nixery"
+
+clone:
+  depth: 1
+
+dependencies:
+  nixpkgs:
+    - python3
+    - nodejs_22
+    - git
+
+steps:
+  - name: "安全の決まり"
+    command: "python3 -I bin/security_policy.py"
+  - name: "Python の検査"
+    command: "for d in bin scout autopilot slm tangled; do python3 -m unittest discover -s $d -p 'test_*.py' || exit 1; done"
+  - name: "Node の検査"
+    command: "node --test judge/*.test.mjs"
